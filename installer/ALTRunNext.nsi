@@ -10,6 +10,7 @@ SetCompressor /SOLID lzma
 !include x64.nsh
 !include FileFunc.nsh
 
+!define PACKAGE_WORK "$PLUGINSDIR\package"
 !define ARP "Software\Microsoft\Windows\CurrentVersion\Uninstall\ALTRunNext_is1"
 Name "ALTRunNext ${VERSION}"
 OutFile "${OUTPUT}"
@@ -57,7 +58,7 @@ Var Purge
 Var Check
 Function .onInit
     InitPluginsDir
-    SetOutPath "$PLUGINSDIR"
+    SetOutPath "${PACKAGE_WORK}"
     File "${GENERATED}\RunningApps.exe"
     StrCpy $Options 28
     ReadRegStr $PreviousInstall HKLM64 "${ARP}" "InstallLocation"
@@ -100,12 +101,12 @@ Function un.onInit
 FunctionEnd
 
 !macro ApplyPackage Mode
-    SetOutPath "$PLUGINSDIR"
+    SetOutPath "${PACKAGE_WORK}"
     File "machine-package.ps1"
     File "user-session.ps1"
     File "${GENERATED}\files.txt"
     apply_${Mode}:
-    nsExec::ExecToStack '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "$PLUGINSDIR\machine-package.ps1" -Mode ${Mode} -Directory "$INSTDIR\." -Version "${VERSION}" -Purge $Purge -Options $Options'
+    nsExec::ExecToStack '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "${PACKAGE_WORK}\machine-package.ps1" -Mode ${Mode} -Directory "$INSTDIR\." -Version "${VERSION}" -Purge $Purge -Options $Options'
     Pop $0
     Pop $1
     ${If} $0 != 0
@@ -134,7 +135,7 @@ Function .onInstSuccess
     IntOp $0 $Options & 16
     ${If} $0 != 0
     ${AndIfNot} ${Silent}
-        nsExec::ExecToStack '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "$PLUGINSDIR\machine-package.ps1" -Mode Open -Directory "$INSTDIR\." -Version "${VERSION}"'
+        nsExec::ExecToStack '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "${PACKAGE_WORK}\machine-package.ps1" -Mode Open -Directory "$INSTDIR\." -Version "${VERSION}"'
         Pop $0
         Pop $1
         ${If} $0 != 0
@@ -146,24 +147,24 @@ FunctionEnd
 Section "Install"
     InitPluginsDir
     StrCpy $Purge 0
-    SetOutPath "$PLUGINSDIR"
+    SetOutPath "${PACKAGE_WORK}"
     File "install-profile.ps1"
-    SetOutPath "$PLUGINSDIR\payload"
+    SetOutPath "${PACKAGE_WORK}\payload"
     File "${PAYLOAD}\ALTRunNext.exe"
     File "${PAYLOAD}\Popup.wav"
     File "${PAYLOAD}\CHANGELOG.md"
     File "${PAYLOAD}\LICENSE"
     File "${PAYLOAD}\THIRD-PARTY-NOTICES.txt"
     File "ALTRunNext.installed"
-    WriteUninstaller "$PLUGINSDIR\payload\Uninstall.exe"
-    SetOutPath "$PLUGINSDIR\payload\languages"
+    WriteUninstaller "${PACKAGE_WORK}\payload\Uninstall.exe"
+    SetOutPath "${PACKAGE_WORK}\payload\languages"
     File "${PAYLOAD}\languages\*.json"
     !insertmacro ApplyPackage Install
 SectionEnd
 
 Section "Uninstall"
     InitPluginsDir
-    SetOutPath "$PLUGINSDIR"
+    SetOutPath "${PACKAGE_WORK}"
     File "uninstall-profile.ps1"
     !insertmacro ApplyPackage Remove
 SectionEnd

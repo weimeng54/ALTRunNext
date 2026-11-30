@@ -8,7 +8,7 @@ LangString WaitHint ${LANG_SIMPCHINESE} "请保存正在编辑的启动项，并
 Var WaitPaths
 
 Function CheckRunning
-    nsExec::ExecToStack '"$PLUGINSDIR\RunningApps.exe" "$INSTDIR\ALTRunNext.exe" "$PLUGINSDIR\running.txt"'
+    nsExec::ExecToStack '"${PACKAGE_WORK}\RunningApps.exe" "$INSTDIR\ALTRunNext.exe" "${PACKAGE_WORK}\running.txt"'
     Pop $0
     Pop $1
     ${If} $0 != 0
@@ -20,7 +20,7 @@ Function CheckRunning
 FunctionEnd
 
 Function ShowPaths
-    FileOpen $1 "$PLUGINSDIR\running.txt" r
+    FileOpen $1 "${PACKAGE_WORK}\running.txt" r
     FileSeek $1 2 SET ; UTF-16LE BOM
     SendMessage $WaitPaths ${WM_SETREDRAW} 0 0
     ${NSD_SetText} $WaitPaths ""
