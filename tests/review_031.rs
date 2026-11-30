@@ -563,10 +563,6 @@ fn check_system_contrast(data: &Path) {
             SPIF_SENDCHANGE,
         )
     };
-    command(launcher, 18005);
-    let settings = ready_window(pid, "ALTRun.Native.Settings", 2312);
-    begin(settings, 2365);
-    let preview = ready_window(pid, "ALTRun.Native.BackupSelection", 1);
     assert_ne!(set(previous.dwFlags | HCF_HIGHCONTRASTON), 0);
     let result = std::panic::catch_unwind(|| unsafe {
         wait(|| {
@@ -574,17 +570,21 @@ fn check_system_contrast(data: &Path) {
                 && SendMessageW(list, LVM_GETTEXTCOLOR, 0, 0)
                     == GetSysColor(COLOR_WINDOWTEXT) as isize
         });
+        native_snapshot::save(manager, "manager-system-contrast");
+        check_popup(manager, pid, 2140, "menu-new-system-contrast", "system");
+        // Exercise each surface while it owns the interaction. A hosted desktop
+        // does not guarantee foreground activation after closing a sibling window.
+        assert_ne!(set(previous.dwFlags), 0);
+        command(launcher, 18005);
+        let settings = ready_window(pid, "ALTRun.Native.Settings", 2312);
+        begin(settings, 2365);
+        let preview = ready_window(pid, "ALTRun.Native.BackupSelection", 1);
+        assert_ne!(set(previous.dwFlags | HCF_HIGHCONTRASTON), 0);
         window_frame::check(preview, settings, "system", "backup-system-contrast");
         press(preview, VK_ESCAPE);
         wait(|| IsWindow(preview) == 0);
         assert_ne!(PostMessageW(settings, WM_CLOSE, 0, 0), 0);
         wait(|| IsWindow(settings) == 0);
-        // Closing Settings can reactivate the launcher. Open the menu on the
-        // foreground manager, as a user clicking its New button would.
-        command(launcher, 18003);
-        wait(|| GetForegroundWindow() == manager);
-        native_snapshot::save(manager, "manager-system-contrast");
-        check_popup(manager, pid, 2140, "menu-new-system-contrast", "system");
     });
     assert_ne!(set(previous.dwFlags), 0);
     if let Err(failure) = result {
