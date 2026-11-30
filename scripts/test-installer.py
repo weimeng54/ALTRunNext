@@ -57,8 +57,8 @@ def create_shell_entries(directory, data, name):
     return Path(path.strip())
 
 
-def registered_run(name):
-    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, run_key) as handle:
+def registered_run(name, key=None):
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key or run_key) as handle:
         try:
             return winreg.QueryValueEx(handle, name)[0]
         except FileNotFoundError:
@@ -188,6 +188,11 @@ if __name__ == "__main__":
     legacy_link = portable_link.with_name(legacy_run + ".lnk")
     legacy_link.write_bytes(old_link)
     unrelated_run = "ALTRunNext-0000000000000005"
+    approved_key = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
+    disabled = bytes([3]) + bytes(11)
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, approved_key) as key:
+        winreg.SetValueEx(key, portable_run, 0, winreg.REG_BINARY, disabled)
+        winreg.SetValueEx(key, unrelated_run, 0, winreg.REG_BINARY, disabled)
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, run_key) as key:
         winreg.SetValueEx(key, legacy_run, 0, winreg.REG_SZ, old_command)
         winreg.SetValueEx(key, unrelated_run, 0, winreg.REG_SZ, "notepad.exe")
@@ -195,6 +200,7 @@ if __name__ == "__main__":
     alternate.write_bytes(old_link)  # Block installed registration after portable cleanup.
     install(setup, "blocked-takeover", expect_failure=True)
     require(not registration() and registered_run(portable_run) == old_command
+            and registered_run(portable_run, approved_key) == disabled
             and registered_run(legacy_run) == old_command and legacy_link.read_bytes() == old_link
             and portable_link.read_bytes() == old_link and alternate.read_bytes() == old_link,
             "Failed registration restored portable Run values and exact shortcut files")
@@ -204,6 +210,7 @@ if __name__ == "__main__":
     require(default_dir == Path(os.environ["ProgramFiles"]) / "ALTRunNext", "First install uses Program Files")
     require(shell_state(default_dir, profile) == (False, False, True, True), "Fresh install enabled sign-in and Send to without creating shortcuts")
     require(not registered_run(portable_run) and not registered_run(legacy_run)
+            and registered_run(portable_run, approved_key) is None and registered_run(unrelated_run, approved_key) == disabled
             and not legacy_link.exists() and not alternate.exists() and registered_run(unrelated_run) == "notepad.exe"
             and hashes(portable) == portable_before, "First install took over portable integrations and kept portable data")
     check_post_install_launch(default_dir, False)
