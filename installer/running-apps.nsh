@@ -45,7 +45,7 @@ Function PollRunning
         ${NSD_KillTimer} PollRunning
         GetDlgItem $1 $HWNDPARENT 1
         EnableWindow $1 1
-        PostMessage $HWNDPARENT "0x408" 1 0 ; WM_NOTIFY_OUTER_NEXT
+        System::Call 'user32::PostMessageW(p $HWNDPARENT, i 0x408, p 1, p 0)' ; WM_NOTIFY_OUTER_NEXT
     ${EndIf}
 FunctionEnd
 
