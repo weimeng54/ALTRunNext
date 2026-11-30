@@ -32,7 +32,7 @@ fn assert_single_draw(control: HWND) {
             control,
             std::ptr::null(),
             null_mut(),
-            RDW_INVALIDATE | RDW_UPDATENOW | RDW_NOERASE,
+            RDW_INVALIDATE | RDW_UPDATENOW | RDW_NOERASE | RDW_FRAME,
         );
         let reference = native_snapshot::capture(control, None);
         let differences = actual
@@ -177,6 +177,13 @@ fn portable_language_pack_is_used_by_settings_and_presets() {
                 select_page(3);
                 for id in [2331, 2333, 2350, 2354] {
                     assert_single_draw(GetDlgItem(settings, id));
+                }
+                for key in ["FormWidth", "MaxRows", "RowHeight"] {
+                    let index = altrun_probe::preferences::SPECS
+                        .iter()
+                        .position(|s| s.key == key)
+                        .unwrap();
+                    assert_single_draw(GetDlgItem(settings, 2400 + index as i32));
                 }
                 select_page(0);
                 SendMessageW(combo, CB_SETCURSEL, original_choice, 0);

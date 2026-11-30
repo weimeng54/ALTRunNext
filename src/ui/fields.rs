@@ -240,6 +240,46 @@ unsafe fn search_inset(hwnd: HWND, height: i32, dpi: i32) -> i32 {
     }
 }
 
+// Both direct and composed paints render the frame in window coordinates.
+fn draw_edit_frame(hwnd: HWND, dc: HDC, style: EditStyle, buffer_screen: bool) {
+    unsafe {
+        let mut rect = RECT::default();
+        let mut client = RECT::default();
+        GetWindowRect(hwnd, &mut rect);
+        GetClientRect(hwnd, &mut client);
+        MapWindowPoints(hwnd, null_mut(), (&raw mut client).cast::<POINT>(), 2);
+        OffsetRect(&mut client, -rect.left, -rect.top);
+        OffsetRect(&mut rect, -rect.left, -rect.top);
+        let saved = SaveDC(dc);
+        if saved == 0 {
+            return;
+        }
+        ExcludeClipRect(dc, client.left, client.top, client.right, client.bottom);
+        let draw = |target| {
+            let (backdrop, paper) = style.colours.map_or_else(
+                || (theme::control_surface(), theme::paper()),
+                |colours| colours(),
+            );
+            let border = if GetFocus() == hwnd {
+                theme::accent()
+            } else {
+                theme::border()
+            };
+            fill(target, &rect, backdrop);
+            rounded(target, rect, scaled(12, style.dpi), paper, border);
+            if style.number {
+                draw_arrows(target, rect, style.dpi);
+            }
+        };
+        if buffer_screen {
+            buffered(dc, rect, draw);
+        } else {
+            draw(dc);
+        }
+        RestoreDC(dc, saved);
+    }
+}
+
 unsafe extern "system" fn edit_proc(
     hwnd: HWND,
     msg: u32,
@@ -331,33 +371,15 @@ unsafe extern "system" fn edit_proc(
                 GetWindowDC(hwnd)
             };
             if !dc.is_null() {
-                let mut rect: RECT = std::mem::zeroed();
-                GetWindowRect(hwnd, &mut rect);
-                let mut client = RECT::default();
-                GetClientRect(hwnd, &mut client);
-                MapWindowPoints(hwnd, null_mut(), (&raw mut client).cast::<POINT>(), 2);
-                OffsetRect(&mut client, -rect.left, -rect.top);
-                OffsetRect(&mut rect, -rect.left, -rect.top);
-                ExcludeClipRect(dc, client.left, client.top, client.right, client.bottom);
-                let (backdrop, paper) = colours.map_or_else(
-                    || (theme::control_surface(), theme::paper()),
-                    |colours| colours(),
-                );
-                let border = if GetFocus() == hwnd {
-                    theme::accent()
-                } else {
-                    theme::border()
-                };
-                buffered(dc, rect, |target| {
-                    fill(target, &rect, backdrop);
-                    rounded(target, rect, scaled(12, dpi), paper, border);
-                    if number {
-                        draw_arrows(target, rect, dpi);
-                    }
-                });
+                draw_edit_frame(hwnd, dc, *style, true);
                 ReleaseDC(hwnd, dc);
             }
             return 0;
+        }
+        if msg == WM_PRINT && w != 0 && l as u32 & PRF_NONCLIENT != 0 {
+            let result = DefSubclassProc(hwnd, msg, w, l);
+            draw_edit_frame(hwnd, w as HDC, *style, false);
+            return result;
         }
         let draw_cue = |dc: HDC| {
             if let Some(cue) = cue
