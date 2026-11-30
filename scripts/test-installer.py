@@ -193,36 +193,48 @@ def check_post_install_launch(directory, expected):
     require(result.returncode == (10 if expected else 0), f"Post-install launch matched selection ({expected})")
 
 
-def silent_current_user_as_limited_user(setup):
-    report = setup.with_name("limited-user-install.txt")
+def verify_standard_user(setup):
     command = r"""
         $ErrorActionPreference = 'Stop'
-        . ./installer/user-session.ps1
-        $path = $env:TEST_EXE.Replace("'", "''")
-        $report = $env:TEST_REPORT.Replace("'", "''")
-        $worker = @'
-            param([int]$ignored)
-            $user = [Security.Principal.WindowsIdentity]::GetCurrent()
-            $principal = [Security.Principal.WindowsPrincipal]::new($user)
-            if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { exit 61 }
-            $installer = Start-Process -FilePath '__EXE__' -ArgumentList '/S' -PassThru -Wait
-            $key = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\ALTRunNext_is1'
-            $current = Get-ItemPropertyValue -LiteralPath "HKCU:\$key" -Name InstallLocation -ErrorAction SilentlyContinue
-            $machine = Get-ItemPropertyValue -LiteralPath "HKLM:\$key" -Name InstallLocation -ErrorAction SilentlyContinue
-            $profile = [Environment]::GetFolderPath('LocalApplicationData')
-            "SID=$($user.User.Value) Exit=$($installer.ExitCode) LocalAppData=$profile HKCU=$current HKLM=$machine" |
-                Set-Content -LiteralPath '__REPORT__'
-            exit $installer.ExitCode
-'@
-        $operation = [scriptblock]::Create($worker.Replace('__EXE__', $path).Replace('__REPORT__', $report))
-        Write-Output "Controller SID=$([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)"
-        exit (Invoke-DesktopUser $operation 0)
+        $id = [Guid]::NewGuid().ToString('N').Substring(0, 12)
+        $account = "ALTRun-$id"
+        $work = Join-Path $env:PUBLIC "ALTRunNext-$id"
+        $null = New-Item -ItemType Directory -Path $work
+        $testSetup = Join-Path $work 'TestSetup.exe'
+        $testScript = Join-Path $work 'Verify.ps1'
+        $user = $null
+        try {
+            Copy-Item -LiteralPath $env:TEST_EXE -Destination $testSetup
+            @'
+$ErrorActionPreference = 'Stop'
+$identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+$principal = [Security.Principal.WindowsPrincipal]::new($identity)
+if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { exit 61 }
+$location = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Programs\ALTRunNext'
+$key = 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\ALTRunNext_is1'
+$setup = Start-Process -FilePath "$PSScriptRoot\TestSetup.exe" -ArgumentList '/S' -WindowStyle Hidden -PassThru -Wait
+if ($setup.ExitCode) { exit $setup.ExitCode }
+if ((Get-ItemPropertyValue -LiteralPath $key -Name InstallLocation) -ne $location) { exit 62 }
+if (!(Test-Path -LiteralPath "$location\ALTRunNext.exe")) { exit 63 }
+$uninstall = Start-Process -FilePath "$location\Uninstall.exe" -ArgumentList '/S' -WindowStyle Hidden -PassThru -Wait
+if ($uninstall.ExitCode -or (Test-Path -LiteralPath $key) -or (Test-Path -LiteralPath $location)) { exit 64 }
+'@ | Set-Content -LiteralPath $testScript -Encoding ascii
+            $password = ConvertTo-SecureString ($id + '!Aa9' + [Guid]::NewGuid()) -AsPlainText -Force
+            $user = New-LocalUser -Name $account -Password $password
+            Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $user
+            $credential = [PSCredential]::new(".\$account", $password)
+            $arguments = '-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -WindowStyle Hidden -File "' + $testScript + '"'
+            $test = Start-Process -FilePath "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList $arguments -Credential $credential -LoadUserProfile -WorkingDirectory $work -PassThru -Wait
+            exit $test.ExitCode
+        } finally {
+            if ($user) { Remove-LocalUser -SID $user.SID }
+            Remove-Item -LiteralPath $testSetup,$testScript -ErrorAction SilentlyContinue
+            [IO.Directory]::Delete($work)
+        }
     """
     result = subprocess.run(["pwsh", "-NoProfile", "-Command", command],
-                            env={**os.environ, "TEST_EXE": str(setup), "TEST_REPORT": str(report)})
-    if report.exists():
-        print(report.read_text(encoding="ascii").strip(), flush=True)
-    require(result.returncode == 0, f"Current-user silent install under a limited token (exit {result.returncode})")
+                            env={**os.environ, "TEST_EXE": str(setup)})
+    require(result.returncode == 0, f"Standard user installed and uninstalled without elevation (exit {result.returncode})")
 
 
 def verify_current_user_scope(setup, profile, payload):
@@ -255,7 +267,7 @@ def verify_current_user_scope(setup, profile, payload):
     require(not registration(current_user=True) and not directory.exists()
             and hashes(profile) == before_profile and shell_state(directory, profile, current_user=True) == (False,) * 4,
             "Current-user uninstall removed personal integrations and kept the profile")
-    silent_current_user_as_limited_user(setup)
+    install(setup, "fresh-current-user-silent")
     require(registration(current_user=True) and not registration(),
             "A fresh silent install defaulted to current user")
     install(uninstall, "current-user-purge", "/PURGEUSERDATA")
@@ -284,6 +296,7 @@ if __name__ == "__main__":
     old_setup = work / "Previous.exe"
     subprocess.run(["pwsh", "-NoProfile", "-File", "scripts/build-installer.ps1",
                     "-Payload", old, "-Version", "0.0.1", "-Output", old_setup], check=True)
+    verify_standard_user(setup)
     verify_current_user_scope(setup, profile, payload)
     portable_data = portable / "shortcuts.tsv"
     portable_data.write_bytes(b"portable\tPortable test\tnotepad.exe\t0\n")
