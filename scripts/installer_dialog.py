@@ -111,7 +111,8 @@ def exercise_wizard(executable, *, uninstall=False, upgrade=False, current_user=
                 if "Uninstalling" in controls:
                     raise RuntimeError("Uninstaller started progress for an occupied installation")
                 if "Exit ALTRunNext and try again." in controls and "OK" in controls:
-                    user.PostMessageW(dialog, 0x111, 1, controls["OK"])
+                    if not user.PostMessageW(dialog, 0x10, 0, 0):  # WM_CLOSE on the single-button message box
+                        raise ctypes.WinError()
                     verified = True
                 continue
             if "Install for me only" in controls:
