@@ -136,7 +136,10 @@ try {
                 QuietUninstallString=('"'+$uninstaller+'" /S'); URLInfoAbout='https://github.com/weimeng54/ALTRunNext'
                 NoRepair=1; NoModify=1
             }
-            if (!$registered) { $null = New-Item -Path $arp }
+            if (!$registered) {
+                $hive = if ($allUsers) { [Microsoft.Win32.Registry]::LocalMachine } else { [Microsoft.Win32.Registry]::CurrentUser }
+                $hive.CreateSubKey($registration).Dispose()
+            }
             foreach ($name in $values.Keys) { Set-ItemProperty -LiteralPath $arp -Name $name -Value $values[$name] }
             if (!$registered) {
                 $integrations = ($Options -shr 2) -band 3
