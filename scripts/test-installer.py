@@ -259,6 +259,11 @@ if __name__ == "__main__":
     install(default_dir / "Uninstall.exe", "default-wizard-uninstall")
     create_shell_entries(portable, portable_data, portable_run)
     choices = (True, True, False, False, False)
+    # Explicit --data paths must already exist. Give the simultaneous copies distinct hotkeys.
+    for fixture, hotkey in [("first-test", "F9"), ("second-test", "F10"), ("upgrade-test", "F11")]:
+        shutil.copyfile(portable_data, work / f"{fixture}.tsv")
+        (work / f"{fixture}.settings.ini").write_text(
+            f"[Config]\nHotKey1=Ctrl+Alt+Shift+{hotkey}\nLastItemHotKey=\n", encoding="utf-8")
     with running_launcher(portable, ("--data", str(work / "first-test.tsv"))) as first:
         install(setup, "busy-portable-silent", expected_code=32)
         portable_exe = str(portable / "ALTRunNext.exe")

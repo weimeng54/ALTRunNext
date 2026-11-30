@@ -89,6 +89,10 @@ def exercise_wizard(executable, *, uninstall=False, upgrade=False, choices=None,
         if time.monotonic() > deadline:
             raise RuntimeError(f"Wizard timed out after clicking {clicked}; last visible controls: {last_screen}")
         for dialog in windows():
+            window_class = ctypes.create_unicode_buffer(64)
+            user.GetClassNameW(dialog, window_class, len(window_class))
+            if window_class.value != "#32770":
+                continue
             title = caption(dialog)
             if "altrunnext" not in title.lower():
                 continue
