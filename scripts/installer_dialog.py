@@ -53,7 +53,7 @@ OPTION_LABELS = (
 )
 
 
-def exercise_wizard(executable, *, uninstall=False, upgrade=False, choices=None):
+def exercise_wizard(executable, *, uninstall=False, upgrade=False, choices=None, on_wait=None, cancel_wait=False):
     user = ctypes.windll.user32
     user.GetDlgItem.restype = wintypes.HWND
     enumerate_proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
@@ -83,6 +83,7 @@ def exercise_wizard(executable, *, uninstall=False, upgrade=False, choices=None)
     clicked = set()
     verified = False
     options_seen = False
+    waited = False
     last_screen = None
     while process.poll() is None:
         if time.monotonic() > deadline:
@@ -98,6 +99,17 @@ def exercise_wizard(executable, *, uninstall=False, upgrade=False, choices=None)
             if visible != last_screen:
                 print(f"Wizard: {visible}", flush=True)
                 last_screen = visible
+            if "ALTRunNext is running" in controls:
+                if not on_wait:
+                    raise RuntimeError(f"Unexpected running instance: {visible}")
+                paths = next((value.splitlines() for value in visible if ".exe" in value.lower()), [])
+                if not paths:
+                    continue
+                waited = True
+                on_wait(paths)
+                if cancel_wait:
+                    user.PostMessageW(dialog, 0x111, 2, controls["Cancel"])
+                continue
             if "OK" in controls and "Cancel" not in controls and len(visible) <= 4:
                 raise RuntimeError(f"Installer reported: {visible}")
             if not uninstall and not verified and (upgrade or str(Path(os.environ["ProgramFiles"]) / "ALTRunNext") in controls):
@@ -144,5 +156,5 @@ def exercise_wizard(executable, *, uninstall=False, upgrade=False, choices=None)
                         raise ctypes.WinError()
                     break
         time.sleep(0.12)
-    if process.returncode or not verified or (not uninstall and not options_seen):
+    if bool(process.returncode) != cancel_wait or not verified or (not uninstall and not options_seen) or bool(on_wait) != waited:
         raise RuntimeError(f"Interactive wizard failed (exit {process.returncode}, selection verified {verified})")

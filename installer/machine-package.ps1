@@ -99,9 +99,13 @@ try {
     } elseif (!$install -or ([IO.Directory]::Exists($dir) -and [IO.Directory]::GetFileSystemEntries($dir).Length)) {
         exit 3
     }
+    if ($install) {
+        & (Join-Path $PSScriptRoot 'RunningApps.exe') $exe
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    }
     if ([IO.File]::Exists($exe)) {
         try { [IO.File]::Open($exe,'Open','ReadWrite','None').Dispose() }
-        catch [IO.IOException] { exit 2 }
+        catch [IO.IOException] { if ($install) { exit 32 }; exit 2 }
     }
     $files = @(Get-Content -LiteralPath (Join-Path $PSScriptRoot 'files.txt')) + @('ALTRunNext.installed','Uninstall.exe')
     $languageDir = Join-Path $dir 'languages'

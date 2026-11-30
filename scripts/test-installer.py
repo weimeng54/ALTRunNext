@@ -3,6 +3,7 @@
 
 """Exercise both distributions on a disposable Windows runner."""
 import ctypes
+from contextlib import contextmanager
 from ctypes import wintypes
 import hashlib
 import io
@@ -81,36 +82,48 @@ def verify_upgrade_rollback(setup, installed):
             "A locked resource rolls back the upgrade and retains the previous uninstaller")
 
 
-def install(exe, log, *options, expect_failure=False):
+def install(exe, log, *options, expect_failure=False, expected_code=None):
     # NSIS parses the entire unquoted tail after /D= as the directory.
     result = start_installer(exe, " ".join(("/S", *options)))
     result.wait(120)
-    if (result.returncode != 0) != expect_failure:
+    correct = result.returncode == expected_code if expected_code is not None else (result.returncode != 0) == expect_failure
+    if not correct:
         raise RuntimeError(f"{log} returned {result.returncode}")
 
 
-def launch(directory, while_running=None, arguments=()):
+@contextmanager
+def running_launcher(directory, arguments=()):
     user = ctypes.windll.user32
-    user.FindWindowW.restype = wintypes.HWND
+    user.FindWindowExW.restype = wintypes.HWND
     process = subprocess.Popen([directory / "ALTRunNext.exe", *arguments, "--safe-mode", "--show"])
     try:
         for _ in range(150):
-            window = wintypes.HWND(user.FindWindowW("ALTRun.Native.PerformanceProbe", "ALTRunNext"))
-            owner = wintypes.DWORD()
-            user.GetWindowThreadProcessId(window, ctypes.byref(owner))
-            if owner.value == process.pid:
+            window = wintypes.HWND()
+            while window := user.FindWindowExW(None, window, "ALTRun.Native.PerformanceProbe", None):
+                window = wintypes.HWND(window)
+                owner = wintypes.DWORD()
+                user.GetWindowThreadProcessId(window, ctypes.byref(owner))
+                if owner.value == process.pid:
+                    break
+            if window:
                 break
             time.sleep(0.1)
         else:
             raise RuntimeError("Launcher did not create its window")
-        if while_running:
-            while_running(window)
-        user.PostMessageW(window, 0x111, 18002, 0)  # Exit from tray
+        yield window
+        if process.poll() is None:
+            user.PostMessageW(window, 0x111, 18002, 0)  # Exit from tray
         require(process.wait(15) == 0, f"{directory.name} launcher started and exited")
     finally:
         if process.poll() is None:
             process.kill()
             process.wait()
+
+
+def launch(directory, while_running=None, arguments=()):
+    with running_launcher(directory, arguments) as window:
+        if while_running:
+            while_running(window)
 
 
 def shell_state(directory, profile):
@@ -245,7 +258,28 @@ if __name__ == "__main__":
     check_post_install_launch(default_dir, True)
     install(default_dir / "Uninstall.exe", "default-wizard-uninstall")
     create_shell_entries(portable, portable_data, portable_run)
-    exercise_wizard(setup, choices=(True, True, False, False, False))
+    choices = (True, True, False, False, False)
+    with running_launcher(portable, ("--data", str(work / "first-test.tsv"))) as first:
+        install(setup, "busy-portable-silent", expected_code=32)
+        portable_exe = str(portable / "ALTRunNext.exe")
+        def check_cancel(paths):
+            require(paths == [portable_exe] and not registration() and registered_run(portable_run) == old_command,
+                    "Waiting for portable leaves installation and integration untouched")
+        exercise_wizard(setup, choices=choices, on_wait=check_cancel, cancel_wait=True)
+        require(ctypes.windll.user32.IsWindow(first) and not registration(), "Cancel kept the portable process running")
+        with running_launcher(old, ("--data", str(work / "second-test.tsv"))) as second:
+            remaining = {portable_exe, str(old / "ALTRunNext.exe")}
+            def exit_in_order(paths):
+                if set(paths) == remaining and len(remaining) == 2:
+                    ctypes.windll.user32.PostMessageW(first, 0x111, 18002, 0)
+                    remaining.remove(portable_exe)
+                elif set(paths) == remaining and len(remaining) == 1:
+                    require(not registration() and registered_run(portable_run) == old_command,
+                            "Setup continued waiting for the remaining copy")
+                    ctypes.windll.user32.PostMessageW(second, 0x111, 18002, 0)
+                    remaining.clear()
+            exercise_wizard(setup, choices=choices, on_wait=exit_in_order)
+            require(not remaining, "First install resumed automatically after both copies exited")
     check_post_install_launch(default_dir, False)
     require(shell_state(default_dir, profile) == (True, True, False, False), "Custom first-install choices took effect")
     require(not portable_link.exists() and not registered_run(portable_run),
@@ -256,7 +290,11 @@ if __name__ == "__main__":
     create_shell_entries(portable, portable_data, portable_run)
     before_upgrade_link = portable_link.read_bytes()
     custom_profile = hashes(profile)
-    exercise_wizard(setup, upgrade=True)
+    with running_launcher(default_dir, ("--data", str(work / "upgrade-test.tsv"))) as active:
+        def exit_installed(paths):
+            require(str(default_dir / "ALTRunNext.exe") in paths, "Upgrade listed the running installed executable")
+            ctypes.windll.user32.PostMessageW(active, 0x111, 18002, 0)
+        exercise_wizard(setup, upgrade=True, on_wait=exit_installed)
     check_post_install_launch(default_dir, True)
     require(hashes(profile) == custom_profile, "Interactive upgrade preserved every existing profile file")
     require(shell_state(default_dir, profile) == (True, True, False, False), "Interactive upgrade preserved custom integrations")
@@ -279,7 +317,7 @@ if __name__ == "__main__":
     legacy = start_installer(legacy_setup, ["/VERYSILENT", "/SUPPRESSMSGBOXES", f"/DIR={installed}"])
     require(legacy.wait(120) == 0 and (installed / "unins000.exe").exists(), "Installed the actual legacy Inno package")
 
-    launch(installed, lambda _: install(setup, "busy-upgrade", expect_failure=True))
+    launch(installed, lambda _: install(setup, "busy-upgrade", expected_code=32))
     items = profile / "shortcuts.tsv"
     require(items.is_file() and not (installed / items.name).exists(), "First run seeded the installed profile")
     items.write_text("trial\tTrial item\tnotepad.exe\t0\tnone\n", encoding="utf-8")

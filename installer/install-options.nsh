@@ -62,6 +62,8 @@ Function OptionsPage
     ${EndIf}
     GetFunctionAddress $0 ReadOptions
     nsDialogs::OnBack $0
+    GetDlgItem $0 $HWNDPARENT 1
+    ${NSD_SetText} $0 "$(^InstallBtn)"
     nsDialogs::Show
 FunctionEnd
 

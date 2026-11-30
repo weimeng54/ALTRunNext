@@ -29,6 +29,7 @@ VIAddVersionKey /LANG=1033 "LegalCopyright" "Copyright (c) 2026 ALTRunNext contr
 !define MUI_HEADERIMAGE_UNBITMAP "${GENERATED}\header.bmp"
 !insertmacro MUI_PAGE_DIRECTORY
 Page custom OptionsPage ReadOptions
+Page custom RunningPage
 !insertmacro MUI_PAGE_INSTFILES
 UninstPage custom un.ProfilePage un.ReadProfile
 !insertmacro MUI_UNPAGE_INSTFILES
@@ -51,9 +52,13 @@ LangString Failed ${LANG_ENGLISH} "Could not complete the operation."
 LangString Failed ${LANG_SIMPCHINESE} "操作未能完成。"
 
 !include "install-options.nsh"
+!include "running-apps.nsh"
 Var Purge
 Var Check
 Function .onInit
+    InitPluginsDir
+    SetOutPath "$PLUGINSDIR"
+    File "${GENERATED}\RunningApps.exe"
     StrCpy $Options 28
     ReadRegStr $PreviousInstall HKLM64 "${ARP}" "InstallLocation"
     ${If} $INSTDIR == ""
@@ -99,11 +104,19 @@ FunctionEnd
     File "machine-package.ps1"
     File "user-session.ps1"
     File "${GENERATED}\files.txt"
+    apply_${Mode}:
     nsExec::ExecToStack '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "$PLUGINSDIR\machine-package.ps1" -Mode ${Mode} -Directory "$INSTDIR\." -Version "${VERSION}" -Purge $Purge -Options $Options'
     Pop $0
     Pop $1
     ${If} $0 != 0
         DetailPrint "$1"
+        ${If} $0 == 32
+            ${IfNot} ${Silent}
+                MessageBox MB_RETRYCANCEL|MB_ICONINFORMATION "$(Busy)" IDRETRY apply_${Mode}
+            ${EndIf}
+            SetErrorLevel 32
+            Abort
+        ${EndIf}
         ${If} $0 == 2
             StrCpy $1 "$(Busy)"
         ${ElseIf} $0 == 3
