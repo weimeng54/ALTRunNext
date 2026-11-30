@@ -40,9 +40,9 @@ FunctionEnd
 Function PollRunning
     Call CheckRunning
     ${If} $0 == 32
-        Call ShowPaths
+        ${IfThen} $1 != "unchanged" ${|} Call ShowPaths ${|}
     ${Else}
-        nsDialogs::KillTimer PollRunning
+        ${NSD_KillTimer} PollRunning
         GetDlgItem $1 $HWNDPARENT 1
         EnableWindow $1 1
         PostMessage $HWNDPARENT "0x408" 1 0 ; WM_NOTIFY_OUTER_NEXT
@@ -66,6 +66,6 @@ Function RunningPage
     EnableWindow $1 0
     GetDlgItem $1 $HWNDPARENT 3
     EnableWindow $1 0
-    nsDialogs::CreateTimer PollRunning 1200
+    ${NSD_CreateTimer} PollRunning 1200
     nsDialogs::Show
 FunctionEnd

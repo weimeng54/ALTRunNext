@@ -101,7 +101,12 @@ internal static class RunningApps {
     private static int Main(string[] args) {
         try {
             var paths = new List<string>(Blockers(Path.GetFullPath(args[0])));
-            if (args.Length == 2) File.WriteAllLines(args[1], paths, Encoding.Unicode);
+            if (args.Length == 2 && paths.Count > 0) {
+                string list = String.Join(Environment.NewLine, paths);
+                if (File.Exists(args[1]) && File.ReadAllText(args[1], Encoding.Unicode) == list)
+                    Console.Write("unchanged");
+                else File.WriteAllText(args[1], list, Encoding.Unicode);
+            }
             return paths.Count == 0 ? 0 : Busy;
         } catch (Exception e) {
             Console.Error.WriteLine(e.Message);
