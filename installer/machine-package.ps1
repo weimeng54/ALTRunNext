@@ -89,8 +89,12 @@ function Open-InstalledApp {
 }
 
 if ($Mode -eq 'Open') {
-    if ($allUsers) { exit (Invoke-DesktopUser ${function:Open-InstalledApp} 0) }
-    Start-Process -FilePath $exe -ArgumentList '--show'
+    if ($allUsers) {
+        $result = Invoke-DesktopUser ${function:Open-InstalledApp} 0
+        if ($result -ne 0) { throw "Could not open ALTRunNext as the desktop user: $result" }
+    } else {
+        Start-Process -FilePath $exe -ArgumentList '--show'
+    }
     exit 0
 }
 

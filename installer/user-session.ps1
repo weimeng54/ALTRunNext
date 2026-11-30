@@ -46,8 +46,9 @@ public static class DesktopSession {
         $timer = [Diagnostics.Stopwatch]::StartNew()
         do {
             Start-Sleep -Milliseconds 200
-            $info = Get-ScheduledTaskInfo -TaskName $name
             $state = (Get-ScheduledTask -TaskName $name).State
+            # Read the result after the state, since the task can finish between calls.
+            $info = Get-ScheduledTaskInfo -TaskName $name
             if ($timer.Elapsed.TotalSeconds -gt 45) { throw 'User operation timed out' }
         } until ($state -eq 'Ready' -and $info.LastRunTime.Year -gt 2000)
         return $info.LastTaskResult
