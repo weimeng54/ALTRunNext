@@ -190,7 +190,7 @@ def shell_state(directory, profile):
             $path = Join-Path ([Environment]::GetFolderPath($folder)) 'ALTRunNext.lnk'
             $result[$folder] = if (Test-Path -LiteralPath $path) {
                 $link = $shell.CreateShortcut($path)
-                @($link.TargetPath, $link.Arguments)
+                @($link.TargetPath, $link.Arguments, $link.WorkingDirectory)
             }
         }
         $result | ConvertTo-Json -Compress
@@ -201,8 +201,9 @@ def shell_state(directory, profile):
     run_value = f'"{exe}" --enable-launch --data "{data}"'
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, run_key) as key:
         runs = [winreg.EnumValue(key, i)[1] for i in range(winreg.QueryInfoKey(key)[1])]
-    return (state["CommonPrograms"] == [exe, "--show"], state["CommonDesktopDirectory"] == [exe, "--show"],
-            run_value in runs, state["SendTo"] == [exe, run_value.split('" ', 1)[1] + " --add"])
+    start, desktop, send = (state[key] or [] for key in ("CommonPrograms", "CommonDesktopDirectory", "SendTo"))
+    return (start[:2] == [exe, "--show"], desktop[:2] == [exe, "--show"], run_value in runs,
+            send[:2] == [exe, run_value.split('" ', 1)[1] + " --add"] and bool(send[2]) and Path(send[2]).is_dir())
 
 
 def check_settings_after_takeover(launcher, directory, profile):
@@ -303,8 +304,8 @@ if __name__ == "__main__":
     default_dir = Path(registration()["InstallLocation"])
     default_profile = default_dir / "data" / sid
     require(default_dir == Path(os.environ["ProgramFiles"]) / "ALTRunNext", "First install uses Program Files")
-    check_profile_permissions(default_dir)
     require(shell_state(default_dir, default_profile) == (False, False, True, True), "Fresh install enabled sign-in and Send to without creating shortcuts")
+    check_profile_permissions(default_dir)
     require(not registered_run(portable_run) and not registered_run(legacy_run)
             and registered_run(portable_run, approved_key) is None and registered_run(unrelated_run, approved_key) == disabled
             and not legacy_link.exists() and not alternate.exists() and registered_run(unrelated_run) == "notepad.exe"

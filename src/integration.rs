@@ -243,11 +243,17 @@ impl Integration {
         if let Some(directory) = self.send_to.parent() {
             std::fs::create_dir_all(directory).map_err(|e| e.to_string())?;
         }
+        let working_directory = self
+            .data
+            .parent()
+            .filter(|directory| directory.is_dir())
+            .or_else(|| self.executable.parent())
+            .unwrap_or(Path::new("."));
         crate::shell_link::write(
             &self.send_to,
             &self.executable,
             &self.link_arguments(),
-            self.data.parent().unwrap_or(Path::new(".")),
+            working_directory,
         )
         .ok_or("ui.could_not_create_the_send_to_shortcut")?;
         notify_send_to(&self.send_to, SHCNE_CREATE as i32);
