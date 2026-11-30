@@ -76,20 +76,14 @@ function Update-Shortcut([string]$path, [bool]$create) {
 }
 
 # The interactive user's token owns the Run value, Send to menu and launcher.
-function Invoke-InstalledApp {
-    param([int]$action)
+function Open-InstalledApp {
     $ErrorActionPreference = 'Stop'
     $key = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\ALTRunNext_is1'
     $app = Join-Path (Get-ItemPropertyValue -LiteralPath $key -Name InstallLocation) 'ALTRunNext.exe'
-    if ($action -eq 16) {
-        Start-Process -FilePath $app -ArgumentList '--show'
-    } else {
-        $process = Start-Process -FilePath $app -ArgumentList "--configure-installed-integrations $action" -PassThru -Wait
-        exit $process.ExitCode
-    }
+    Start-Process -FilePath $app -ArgumentList '--show'
 }
 
-if ($Mode -eq 'Open') { exit (Invoke-DesktopUser ${function:Invoke-InstalledApp} 16) }
+if ($Mode -eq 'Open') { exit (Invoke-DesktopUser ${function:Open-InstalledApp} 0) }
 
 $mutex = [Threading.Mutex]::new($false, 'Global\ALTRunNext.Package')
 try { $locked = $mutex.WaitOne(0) }
@@ -136,7 +130,8 @@ try {
             foreach ($name in $values.Keys) { Set-ItemProperty -LiteralPath $arp -Name $name -Value $values[$name] }
             if (!$registered) {
                 $integrations = ($Options -shr 2) -band 3
-                $result = Invoke-DesktopUser ${function:Invoke-InstalledApp} $integrations
+                . (Join-Path $PSScriptRoot 'install-profile.ps1')
+                $result = Invoke-DesktopUser ${function:Set-InstalledIntegrations} $integrations
                 if ($result -ne 0) { throw "Could not configure Windows integrations: $result" }
             }
         } else {

@@ -133,6 +133,8 @@ FunctionEnd
 Section "Install"
     InitPluginsDir
     StrCpy $Purge 0
+    SetOutPath "$PLUGINSDIR"
+    File "install-profile.ps1"
     SetOutPath "$PLUGINSDIR\payload"
     File "${PAYLOAD}\ALTRunNext.exe"
     File "${PAYLOAD}\Popup.wav"

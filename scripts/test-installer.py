@@ -176,10 +176,36 @@ if __name__ == "__main__":
     old_setup = work / "Previous.exe"
     subprocess.run(["pwsh", "-NoProfile", "-File", "scripts/build-installer.ps1",
                     "-Payload", old, "-Version", "0.0.1", "-Output", old_setup], check=True)
+    portable_data = portable / "shortcuts.tsv"
+    portable_data.write_bytes(b"portable\tPortable test\tnotepad.exe\t0\n")
+    portable_settings = portable / "shortcuts.settings.ini"
+    portable_settings.write_bytes(b"[Config]\r\nAutoRun=1\r\nAddToSendTo=1\r\n")
+    portable_before = hashes(portable)
+    portable_run = "ALTRunNext-0000000000000003"
+    portable_link = create_shell_entries(portable, portable_data, portable_run)
+    old_command, old_link = registered_run(portable_run), portable_link.read_bytes()
+    legacy_run = "ALTRunModern-0000000000000004"
+    legacy_link = portable_link.with_name(legacy_run + ".lnk")
+    legacy_link.write_bytes(old_link)
+    unrelated_run = "ALTRunNext-0000000000000005"
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, run_key) as key:
+        winreg.SetValueEx(key, legacy_run, 0, winreg.REG_SZ, old_command)
+        winreg.SetValueEx(key, unrelated_run, 0, winreg.REG_SZ, "notepad.exe")
+    alternate = portable_link.with_name("ALTRunNext (installed).lnk")
+    alternate.write_bytes(old_link)  # Block installed registration after portable cleanup.
+    install(setup, "blocked-takeover", expect_failure=True)
+    require(not registration() and registered_run(portable_run) == old_command
+            and registered_run(legacy_run) == old_command and legacy_link.read_bytes() == old_link
+            and portable_link.read_bytes() == old_link and alternate.read_bytes() == old_link,
+            "Failed registration restored portable Run values and exact shortcut files")
+    alternate.unlink()
     install(setup, "fresh-silent")
     default_dir = Path(registration()["InstallLocation"])
     require(default_dir == Path(os.environ["ProgramFiles"]) / "ALTRunNext", "First install uses Program Files")
     require(shell_state(default_dir, profile) == (False, False, True, True), "Fresh install enabled sign-in and Send to without creating shortcuts")
+    require(not registered_run(portable_run) and not registered_run(legacy_run)
+            and not legacy_link.exists() and not alternate.exists() and registered_run(unrelated_run) == "notepad.exe"
+            and hashes(portable) == portable_before, "First install took over portable integrations and kept portable data")
     check_post_install_launch(default_dir, False)
     launch(default_dir, arguments=("--enable-launch", "--data", str(profile / "shortcuts.tsv")))
     require((profile / "shortcuts.tsv").stat().st_size > 0, "First sign-in launch initialized the installed profile")
@@ -189,14 +215,21 @@ if __name__ == "__main__":
     exercise_wizard(setup)
     check_post_install_launch(default_dir, True)
     install(default_dir / "Uninstall.exe", "default-wizard-uninstall")
+    create_shell_entries(portable, portable_data, portable_run)
     exercise_wizard(setup, choices=(True, True, False, False, False))
     check_post_install_launch(default_dir, False)
     require(shell_state(default_dir, profile) == (True, True, False, False), "Custom first-install choices took effect")
+    require(not portable_link.exists() and not registered_run(portable_run),
+            "Deselected integrations removed the portable registrations without replacements")
+    create_shell_entries(portable, portable_data, portable_run)
+    before_upgrade_link = portable_link.read_bytes()
     custom_profile = hashes(profile)
     exercise_wizard(setup, upgrade=True)
     check_post_install_launch(default_dir, True)
     require(hashes(profile) == custom_profile, "Interactive upgrade preserved every existing profile file")
     require(shell_state(default_dir, profile) == (True, True, False, False), "Interactive upgrade preserved custom integrations")
+    require(registered_run(portable_run) == old_command and portable_link.read_bytes() == before_upgrade_link,
+            "Upgrade skipped takeover of independently re-enabled portable integrations")
     install(default_dir / "Uninstall.exe", "custom-uninstall")
     install(old_setup, "protect-portable", f"/D={portable}", expect_failure=True)
     # Build the legacy trial from its immutable source so migration remains
