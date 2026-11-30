@@ -212,6 +212,12 @@ $ErrorActionPreference = 'Stop'
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $principal = [Security.Principal.WindowsPrincipal]::new($identity)
 if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { exit 61 }
+# Credentialed logon loads the profile without starting Explorer. Initialize
+# the known folders that a first desktop logon normally creates.
+foreach ($folder in 'LocalApplicationData','Programs','DesktopDirectory','SendTo') {
+    $folderPath = [Environment]::GetFolderPath($folder, 'Create')
+    if (!$folderPath) { throw "Could not initialize the standard user's $folder folder" }
+}
 $location = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Programs\ALTRunNext'
 $key = 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\ALTRunNext_is1'
 Write-Output "Standard-user install location: $location"
