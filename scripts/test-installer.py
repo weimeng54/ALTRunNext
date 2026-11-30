@@ -377,3 +377,10 @@ if __name__ == "__main__":
     require(registered_run(other_run) == original_run and link.read_bytes() == original_link,
             "The portable copy retained its own startup and Send to entries")
     launch(portable)
+    # Hand a clean Send to menu and sign-in list to the next desktop test.
+    link.unlink(missing_ok=True)
+    for key, names in ((run_key, (other_run, portable_run, unrelated_run)), (approved_key, (unrelated_run,))):
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key, 0, winreg.KEY_SET_VALUE) as handle:
+            for name in names:
+                if registered_run(name, key) is not None:
+                    winreg.DeleteValue(handle, name)
