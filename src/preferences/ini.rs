@@ -95,6 +95,7 @@ impl Preferences {
                 "Regex",
                 "StandardRegex",
                 "ShowStartNotification",
+                "ShowOperationHint",
                 "ShowTopTen",
                 "ShowShortCutButton",
                 "ShowConfigButton",

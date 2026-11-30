@@ -314,8 +314,7 @@ impl Preview {
                 );
                 y += row_height;
             }
-            let show_hint = !query.trim().is_empty() && self.prefs.flag("ShowOperationHint");
-            if matches.is_empty() && show_hint {
+            if matches.is_empty() && !query.trim().is_empty() {
                 ui::line_text(
                     dc,
                     area(16, y, bounds.w - 32, row_height),

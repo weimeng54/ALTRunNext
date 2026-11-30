@@ -175,7 +175,6 @@ const PAGES: &[Page] = &[
             "RowHeight",
             "MaxRows",
             "ShowCommandLine",
-            "ShowOperationHint",
             "VerticalResultDividers",
             "HorizontalResultDividers",
         ],

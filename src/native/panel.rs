@@ -246,10 +246,7 @@ pub(super) fn render_results(reset_scroll: bool) {
         (
             s.list,
             s.empty,
-            count == 0
-                && s.enabled
-                && !s.current_query.trim().is_empty()
-                && s.preferences.flag("ShowOperationHint"),
+            count == 0 && s.enabled && !s.current_query.trim().is_empty(),
             dirty,
             s.virtual_results,
             labels,
@@ -647,12 +644,11 @@ pub(super) fn apply_fonts(previous: Option<&altrun_probe::preferences::Preferenc
 }
 
 pub(super) fn apply_appearance() {
-    let (hwnd, edit, list, command, inline_error, prefs, dpi) = STATE.with(|c| {
+    let (hwnd, list, command, inline_error, prefs, dpi) = STATE.with(|c| {
         let s = c.borrow();
         let s = s.as_ref().unwrap();
         (
             s.hwnd,
-            s.edit,
             s.list,
             s.command,
             s.inline_error,
@@ -683,8 +679,6 @@ pub(super) fn apply_appearance() {
                 ))
             });
         }
-        let hint = search_hint(prefs.flag("ShowOperationHint"));
-        SendMessageW(edit, EM_SETCUEBANNER, 0, hint.as_ptr() as isize);
         ShowWindow(
             command,
             if prefs.flag("ShowCommandLine") {

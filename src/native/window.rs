@@ -268,20 +268,12 @@ pub(super) unsafe extern "system" fn window_proc(
             0
         }
         crate::ui::language::CHANGED => {
-            if let Some((edit, empty, hints)) = STATE.with(|c| {
-                c.borrow()
-                    .as_ref()
-                    .map(|s| (s.edit, s.empty, s.preferences.flag("ShowOperationHint")))
-            }) {
+            let controls = STATE.with(|c| c.borrow().as_ref().map(|s| (s.edit, s.empty)));
+            if let Some((edit, empty)) = controls {
                 unsafe {
                     SetWindowTextW(empty, ui("ui.press_enter_to_add_launch_item").as_ptr());
-                    SendMessageW(
-                        edit,
-                        EM_SETCUEBANNER,
-                        0,
-                        search_hint(hints).as_ptr() as LPARAM,
-                    );
                 }
+                update_search_hint(edit);
                 update_caption_button_labels(hwnd);
                 super::search::refresh_selection_text();
             }

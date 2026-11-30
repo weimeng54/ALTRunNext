@@ -24,6 +24,8 @@
 
 - 搜索时启动面板保持固定高度。没有匹配项时，按 Enter 可用当前输入新建快捷项；切换到其他应用时，启动面板自动收起。\
   The launcher stays the same height as you search. Press Enter when there are no matches to create an item with the typed alias. Switching to another app hides the launcher.
+- 搜索框为空时，即使已有焦点也会显示占位提示。无匹配结果时显示按 Enter 添加启动项的提示，两种提示都按场景自动显示。\
+  An empty search field shows its cue while focused. The Enter hint appears whenever a query has no matches.
 - 托盘、右键和按钮菜单统一使用主题配色和紧凑字号。深色弹窗使用略亮的底色和细边，在多层窗口中更易辨认。\
   Tray, context and button menus use the app theme and a compact text size. Dark dialogs use a lighter surface and a subtle outline so they stand apart from the window beneath them.
 - 设置更改会自动写入配置文件，写入成功后生效。主题和显示语言会同步更新已打开的窗口；数值输入按 Enter 或离开输入框后生效。\

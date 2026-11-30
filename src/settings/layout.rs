@@ -11,6 +11,7 @@ pub const PREVIEW: BoxRect = BoxRect::new(RIGHT, 180, 549, 246);
 pub const EXTRA_COLORS: BoxRect = BoxRect::new(RIGHT, 478, 549, 161);
 pub const ABOUT_PAGE: usize = 6;
 pub const HOTKEYS_PAGE: usize = 1;
+pub const RESULT_DIVIDERS_Y: i32 = 568;
 pub const FOOTER_BUTTON_Y: i32 = HEIGHT - FOOTER + 13;
 pub const FOOTER_BUTTON_HEIGHT: i32 = 37;
 pub const ABOUT_PROFILE: BoxRect = BoxRect::new(CONTENT, 132, 859, 190);
@@ -75,8 +76,8 @@ pub const CARDS: &[Card] = &[
     card(
         3,
         "ui.panel_and_results",
-        BoxRect::new(RIGHT, 486, 549, 161),
-        &[41, 81, 117],
+        BoxRect::new(RIGHT, 486, 549, 125),
+        &[41, 81],
     ),
     card(
         4,
@@ -135,9 +136,8 @@ pub fn field(key: &str) -> Placement {
         "MaxRows" => (799, 487, 273, 40, 78, "ui.visible_rows"),
         "RowHeight" => (525, 527, 273, 40, 78, ""),
         "ShowCommandLine" => (799, 527, 273, 40, 0, ""),
-        "ShowOperationHint" => (525, 567, 547, 35, 0, ""),
-        "VerticalResultDividers" => (758, 604, 141, 41, 0, ""),
-        "HorizontalResultDividers" => (912, 604, 151, 41, 0, ""),
+        "VerticalResultDividers" => (758, RESULT_DIVIDERS_Y, 141, 41, 0, ""),
+        "HorizontalResultDividers" => (912, RESULT_DIVIDERS_Y, 151, 41, 0, ""),
         "TitleFont" => (215, 222, 288, 40, 78, "ui.title_size"),
         "KeywordFont" => (215, 263, 288, 40, 78, "ui.search_size"),
         "ListFont" => (215, 304, 288, 40, 78, "ui.result_size"),

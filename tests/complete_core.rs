@@ -18,6 +18,8 @@ fn old_configuration_roundtrips_functional_options_and_unknown_values() {
     let mut p = p;
     p.set("FormWidth", "10").unwrap_err();
     p.set("HotKey1", "Ctrl+Bogus").unwrap_err();
+    let legacy = Preferences::parse("[Config]\nShowOperationHint=0\n").unwrap();
+    assert!(!legacy.text().contains("ShowOperationHint"));
 }
 
 #[test]

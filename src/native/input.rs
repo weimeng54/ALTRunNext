@@ -11,11 +11,14 @@ pub(super) fn edit_text(hwnd: HWND) -> String {
     }
 }
 
-pub(super) fn search_hint(show_operations: bool) -> Vec<u16> {
-    if show_operations {
-        ui("ui.type_a_shortcut_enter_to_launch_esc")
-    } else {
-        ui("ui.type_a_shortcut")
+pub(super) fn update_search_hint(edit: HWND) {
+    unsafe {
+        SendMessageW(
+            edit,
+            EM_SETCUEBANNER,
+            1, // Keep the cue visible in an empty field that already has focus.
+            ui("ui.type_a_shortcut_enter_to_launch_esc").as_ptr() as LPARAM,
+        );
     }
 }
 

@@ -21,6 +21,21 @@ mod native_snapshot;
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(Some(0)).collect()
 }
+
+fn search_cue_visible(edit: HWND) -> bool {
+    let image = native_snapshot::capture(edit, Some(PW_RENDERFULLCONTENT));
+    let colour = |x, y| {
+        let index = ((y * image.width + x) * 4) as usize;
+        &image.bgra[index..index + 3]
+    };
+    // The middle-left band contains the cue and sits beyond a single typed glyph.
+    let left = image.width / 5;
+    let top = image.height / 4;
+    let background = colour(left, top);
+    (top..image.height - top)
+        .any(|y| (left..image.width * 2 / 5).any(|x| colour(x, y) != background))
+}
+
 struct Running(Child);
 impl Drop for Running {
     fn drop(&mut self) {
@@ -168,7 +183,11 @@ fn clicking_a_result_keeps_the_search_input_ready_for_typing() {
         fixture.push_str(&format!("z{i}\tExtra command {i}\t__missing__.exe\t0\n"));
     }
     std::fs::write(&data, fixture).unwrap();
-    std::fs::write(data.with_extension("settings.ini"), "[GUI]\nLang=zh-Hans\n").unwrap();
+    std::fs::write(
+        data.with_extension("settings.ini"),
+        "[Config]\nShowOperationHint=0\n[GUI]\nLang=zh-Hans\n",
+    )
+    .unwrap();
     let executable = std::env::var_os("ALTRUN_RELEASE_SMOKE_EXE")
         .unwrap_or_else(|| env!("CARGO_BIN_EXE_ALTRunNext").into());
     for scale in ["100", "125", "150", "200"] {
@@ -220,6 +239,8 @@ fn clicking_a_result_keeps_the_search_input_ready_for_typing() {
             assert_eq!(SendMessageW(list, LB_GETCOUNT, 0, 0), 18);
             SendMessageW(edit, WM_SETTEXT, 0, wide("*").as_ptr() as isize);
             assert_eq!(SendMessageW(list, LB_GETCOUNT, 0, 0), 0);
+            assert_ne!(IsWindowVisible(GetDlgItem(hwnd, 1004)), 0);
+            assert!(!search_cue_visible(edit), "the cue overlaps the query");
             SendMessageW(edit, WM_SETTEXT, 0, wide("z").as_ptr() as isize);
             assert_eq!(SendMessageW(list, LB_GETCOUNT, 0, 0), 11);
             SendMessageW(edit, WM_KEYDOWN, 0x26, 0);
@@ -242,6 +263,7 @@ fn clicking_a_result_keeps_the_search_input_ready_for_typing() {
                 info.hwndFocus, edit,
                 "list selection must not steal subsequent Enter/Esc/text input"
             );
+            assert!(search_cue_visible(edit), "the focused cue is missing");
             native_snapshot::save(hwnd, &format!("normal-{scale}"));
             SendMessageW(edit, WM_SETTEXT, 0, wide("np").as_ptr() as isize);
             // "np" is exact and the long alias also contains n before p.

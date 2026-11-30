@@ -262,7 +262,16 @@ pub(super) fn create(hwnd: HWND, instance: HINSTANCE, dpi: i32) -> Controls {
             let caption = control("STATIC", label, 0, 228, y, family_x - 232, 24, 0);
             extra_controls.push((4, caption));
         }
-        let dividers_label = control("STATIC", "ui.show_result_dividers", 0, 538, 614, 214, 23, 0);
+        let dividers_label = control(
+            "STATIC",
+            "ui.show_result_dividers",
+            0,
+            538,
+            layout::RESULT_DIVIDERS_Y + 10,
+            214,
+            23,
+            0,
+        );
         extra_controls.push((3, dividers_label));
         for (id, label, x, y, w, h, page) in [
             (SEGMENT, "settings.follow_system", 230, 195, 84, 30, 3),

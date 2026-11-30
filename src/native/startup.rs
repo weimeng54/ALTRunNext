@@ -245,12 +245,7 @@ pub(crate) fn run() -> Result<(), String> {
         }
         SendMessageW(title, WM_SETFONT, title_font as WPARAM, 0);
         SendMessageW(edit, WM_SETFONT, input_font as WPARAM, 0);
-        SendMessageW(
-            edit,
-            EM_SETCUEBANNER,
-            0,
-            ui("ui.type_a_shortcut").as_ptr() as LPARAM,
-        );
+        update_search_hint(edit);
         SendMessageW(command, WM_SETFONT, command_font as WPARAM, 0);
         SendMessageW(list, LB_SETITEMHEIGHT, 0, scaled(theme::ROW, dpi) as LPARAM);
         let (launch_sender, launch_results) = std::sync::mpsc::channel();

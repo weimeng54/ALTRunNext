@@ -127,10 +127,10 @@ fn update(hwnd: HWND, old: &Preferences, next: &Preferences) {
     if any(&["ShowTrayIcon", "HotKey1", "HotKey2", "LastItemHotKey"]) {
         panel::sync_tray(hwnd, next);
     }
-    let (edit, list, command, dpi) = STATE.with(|c| {
+    let (list, command, dpi) = STATE.with(|c| {
         let state = c.borrow();
         let s = state.as_ref().unwrap();
-        (s.edit, s.list, s.command, s.dpi)
+        (s.list, s.command, s.dpi)
     });
     unsafe {
         if any(&["AutoHide", "HideDelay"]) {
@@ -158,26 +158,10 @@ fn update(hwnd: HWND, old: &Preferences, next: &Preferences) {
                 },
             );
         }
-        if any(&["ShowOperationHint"]) {
-            SendMessageW(
-                edit,
-                EM_SETCUEBANNER,
-                0,
-                search_hint(next.flag("ShowOperationHint")).as_ptr() as isize,
-            );
-        }
     }
     if any(&["MatchAnywhere", "RememberFavouratMatch"]) {
         refresh();
-    } else if fonts
-        || any(&[
-            "RowHeight",
-            "FormWidth",
-            "MaxRows",
-            "ShowOperationHint",
-            "ShowCommandLine",
-        ])
-    {
+    } else if fonts || any(&["RowHeight", "FormWidth", "MaxRows", "ShowCommandLine"]) {
         panel::render_results(false);
     }
 }

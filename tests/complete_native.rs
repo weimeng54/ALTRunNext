@@ -338,11 +338,11 @@ fn settings_design(hwnd: HWND) {
     unsafe {
         assert!(GetDlgItem(hwnd, 2340).is_null());
         let footer = bounds(GetDlgItem(hwnd, 2314));
-        let option = setting(hwnd, "ShowOperationHint");
+        let option = setting(hwnd, "HorizontalResultDividers");
         assert_ne!(IsWindowVisible(option), 0);
         assert!(
             bounds(option).bottom < footer.top,
-            "operation hint overlaps footer"
+            "result divider options overlap footer"
         );
     }
     command(hwnd, 2331);

@@ -33,7 +33,7 @@ use search::{
     choose_number, move_selection, rebuild_index, recent, refresh, reset_search, update_selection,
 };
 mod input;
-use input::{edit_proc, edit_text, search_hint, update_search_ime};
+use input::{edit_proc, edit_text, update_search_hint, update_search_ime};
 mod panel;
 mod result_names;
 use panel::{
