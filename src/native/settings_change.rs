@@ -133,6 +133,13 @@ fn update(hwnd: HWND, old: &Preferences, next: &Preferences) {
         (s.edit, s.list, s.command, s.dpi)
     });
     unsafe {
+        if any(&["AutoHide", "HideDelay"]) {
+            KillTimer(hwnd, AUTO_HIDE);
+            let delay = next.auto_hide_delay();
+            if delay > 0 && IsWindowVisible(hwnd) != 0 {
+                SetTimer(hwnd, AUTO_HIDE, delay as u32 * 1000, None);
+            }
+        }
         if any(&["RowHeight"]) {
             SendMessageW(
                 list,

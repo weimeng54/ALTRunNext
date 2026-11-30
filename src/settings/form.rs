@@ -107,6 +107,7 @@ fn load_field(index: usize, prefs: &Preferences) {
 fn refresh_related_controls(prefs: &Preferences) {
     refresh_font_family(prefs);
     sync_sound_picker(prefs.flag("PlayPopupNotify"));
+    sync_auto_hide(prefs.flag("AutoHide"));
     let window = EDITOR.with(|c| c.borrow().as_ref().unwrap().hwnd);
     unsafe {
         for id in (SEGMENT..SEGMENT + 5).chain(SOLID_DEFAULT..=SOLID_PICK) {
@@ -145,12 +146,23 @@ pub(super) fn sync_sound_picker(enabled: bool) {
     }
 }
 
+fn sync_auto_hide(enabled: bool) {
+    let delay = field("HideDelay");
+    unsafe {
+        EnableWindow(delay.label, i32::from(enabled));
+        EnableWindow(delay.value, i32::from(enabled));
+    }
+}
+
 pub(super) fn draft() -> Preferences {
     EDITOR.with(|c| c.borrow().as_ref().unwrap().draft.clone())
 }
 
 fn read_field(index: usize, prefs: &mut Preferences) -> Result<(), String> {
     let spec = &SPECS[index];
+    if spec.key == "HideDelay" && !prefs.flag("AutoHide") {
+        return Ok(());
+    }
     let field = EDITOR.with(|c| c.borrow().as_ref().unwrap().fields[index]);
     let value = if matches!(spec.kind, Kind::Font) {
         altrun_probe::preferences::Font::resized(&prefs.get(spec.key), &text(field.value))?
@@ -212,7 +224,12 @@ pub(super) fn commit_fields(keys: &[&str]) {
         }
     }
     if old != prefs {
+        let auto_hide = prefs.flag("AutoHide");
+        let auto_hide_changed = auto_hide != old.flag("AutoHide");
         super::apply::submit(prefs);
+        if auto_hide_changed {
+            sync_auto_hide(auto_hide);
+        }
         update_preview();
     }
 }

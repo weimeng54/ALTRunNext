@@ -56,7 +56,7 @@ pub(in crate::native) fn open_parameter(hwnd: HWND) {
                 .cloned()
                 .unwrap_or_default(),
             s.preferences.flag("EnglishSearch"),
-            s.preferences.number("HideDelay"),
+            s.preferences.auto_hide_delay(),
         )
     });
     update_search_ime(false);

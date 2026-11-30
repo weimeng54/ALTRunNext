@@ -90,7 +90,7 @@ pub const CARDS: &[Card] = &[
         BoxRect::new(CONTENT, 469, 290, 132),
         &[44, 88],
     ),
-    card(5, "ui.launcher", BoxRect::new(CONTENT, 180, 859, 89), &[44]),
+    card(5, "ui.launcher", BoxRect::new(CONTENT, 180, 859, 133), &[44, 88]),
 ];
 
 pub struct Placement {
@@ -145,7 +145,8 @@ pub fn field(key: &str) -> Placement {
         "ListColor" => (525, 558, 547, 40, 207, ""),
         "SelectionColor" => (525, 598, 547, 40, 207, ""),
         "PositionMode" => (215, 181, 857, 43, 0, ""),
-        "HideDelay" => (215, 224, 857, 44, 78, ""),
+        "AutoHide" => (215, 225, 857, 43, 0, ""),
+        "HideDelay" => (215, 268, 857, 44, 78, ""),
         _ => unreachable!("No layout for {key}"),
     };
     Placement {

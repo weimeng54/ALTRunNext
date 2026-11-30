@@ -19,6 +19,38 @@ fn old_configuration_roundtrips_functional_options_and_unknown_values() {
     p.set("FormWidth", "10").unwrap_err();
     p.set("HotKey1", "Ctrl+Bogus").unwrap_err();
 }
+
+#[test]
+fn auto_hide_has_an_independent_switch_and_accepts_only_one_to_59_seconds() {
+    let mut preferences = Preferences::default();
+    assert!(!preferences.flag("AutoHide"));
+    assert_eq!(preferences.number("HideDelay"), 3);
+    assert_eq!(preferences.auto_hide_delay(), 0);
+    assert_eq!(
+        Preferences::parse("HideDelay=0").unwrap(),
+        Preferences::default()
+    );
+    assert_eq!(
+        Preferences::parse("HideDelay=15").unwrap().auto_hide_delay(),
+        15
+    );
+    assert_eq!(
+        Preferences::parse("HideDelay=60").unwrap().auto_hide_delay(),
+        59
+    );
+    preferences.set("AutoHide", "1").unwrap();
+    for invalid in ["0", "60", "1.5", ""] {
+        assert!(preferences.set("HideDelay", invalid).is_err());
+        let text = format!("HideDelay={invalid}\nAutoHide=1");
+        assert!(Preferences::parse(&text).is_err());
+    }
+    preferences.set("HideDelay", "1").unwrap();
+    assert_eq!(preferences.auto_hide_delay(), 1);
+    preferences.set("AutoHide", "0").unwrap();
+    let restored = Preferences::parse(&preferences.text()).unwrap();
+    assert_eq!(restored.number("HideDelay"), 1);
+    assert_eq!(restored.auto_hide_delay(), 0);
+}
 #[test]
 fn key_bindings_support_original_and_windows_modifiers() {
     let h = parse_hotkey(" Ctrl + Alt + R ").unwrap().unwrap();

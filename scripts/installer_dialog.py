@@ -53,7 +53,8 @@ OPTION_LABELS = (
 )
 
 
-def exercise_wizard(executable, *, uninstall=False, upgrade=False, choices=None, on_wait=None, cancel_wait=False):
+def exercise_wizard(executable, *, uninstall=False, upgrade=False, current_user=False,
+                    choices=None, on_wait=None, cancel_wait=False, busy_uninstall=False):
     user = ctypes.windll.user32
     user.GetDlgItem.restype = wintypes.HWND
     enumerate_proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
@@ -84,7 +85,10 @@ def exercise_wizard(executable, *, uninstall=False, upgrade=False, choices=None,
     verified = False
     options_seen = False
     waited = False
+    scope_seen = False
     last_screen = None
+    expected_dir = (Path(os.environ["LOCALAPPDATA"]) / "Programs" if current_user
+                    else Path(os.environ["ProgramFiles"])) / "ALTRunNext"
     while process.poll() is None:
         if time.monotonic() > deadline:
             raise RuntimeError(f"Wizard timed out after clicking {clicked}; last visible controls: {last_screen}")
@@ -103,6 +107,30 @@ def exercise_wizard(executable, *, uninstall=False, upgrade=False, choices=None,
             if visible != last_screen:
                 print(f"Wizard: {visible}", flush=True)
                 last_screen = visible
+            if busy_uninstall:
+                if "Uninstalling" in controls:
+                    raise RuntimeError("Uninstaller started progress for an occupied installation")
+                if "Exit ALTRunNext and try again." in controls and "OK" in controls:
+                    user.PostMessageW(dialog, 0x111, 1, controls["OK"])
+                    verified = True
+                continue
+            if "Install for me only" in controls:
+                if upgrade or uninstall:
+                    raise RuntimeError("Installation scope is already recorded and should be reused")
+                if not scope_seen:
+                    selected = controls["Install for me only"]
+                    if user.SendMessageW(selected, 0xF0, 0, 0) != 1:
+                        raise RuntimeError("Setup did not default to the current user")
+                    capture_wizard(dialog, "nsis-scope.png")
+                    if not current_user:
+                        selected = controls["Install for all users (requires administrator permission)"]
+                        user.SendMessageW(selected, 0xF5, 0, 0)
+                        if user.SendMessageW(selected, 0xF0, 0, 0) != 1:
+                            raise RuntimeError("Could not select all users")
+                    next_button = controls["Next >"]
+                    user.PostMessageW(dialog, 0x111, user.GetDlgCtrlID(next_button), next_button)
+                    scope_seen = True
+                continue
             if "ALTRunNext is running" in controls:
                 if not on_wait:
                     raise RuntimeError(f"Unexpected running instance: {visible}")
@@ -116,7 +144,7 @@ def exercise_wizard(executable, *, uninstall=False, upgrade=False, choices=None,
                 continue
             if "OK" in controls and "Cancel" not in controls and len(visible) <= 4:
                 raise RuntimeError(f"Installer reported: {visible}")
-            if not uninstall and not verified and (upgrade or str(Path(os.environ["ProgramFiles"]) / "ALTRunNext") in controls):
+            if not uninstall and not verified and (upgrade or str(expected_dir) in controls):
                 if upgrade and "Next >" not in controls:
                     continue
                 capture_wizard(dialog, "nsis-install.png")
@@ -160,5 +188,11 @@ def exercise_wizard(executable, *, uninstall=False, upgrade=False, choices=None,
                         raise ctypes.WinError()
                     break
         time.sleep(0.12)
+    if busy_uninstall:
+        if process.returncode != 32 or not verified:
+            raise RuntimeError(f"Uninstall did not report occupancy before progress (exit {process.returncode})")
+        return
+    if not uninstall and not upgrade and not scope_seen:
+        raise RuntimeError("Fresh interactive setup did not offer installation scope")
     if bool(process.returncode) != cancel_wait or not verified or (not uninstall and not options_seen) or bool(on_wait) != waited:
         raise RuntimeError(f"Interactive wizard failed (exit {process.returncode}, selection verified {verified})")

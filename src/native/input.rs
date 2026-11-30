@@ -83,7 +83,7 @@ pub(super) unsafe extern "system" fn edit_proc(
         let (delay, parent) = STATE.with(|c| {
             let s = c.borrow();
             let s = s.as_ref().unwrap();
-            (s.preferences.number("HideDelay"), s.hwnd)
+            (s.preferences.auto_hide_delay(), s.hwnd)
         });
         if delay > 0 {
             unsafe {

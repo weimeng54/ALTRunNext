@@ -1,17 +1,15 @@
 # Copyright (c) 2026 GPT-6
 # Licensed under the MIT License. See LICENSE file in the project root for full license information.
 
-param([bool]$PurgeProfile = $false)
-$ErrorActionPreference = 'Stop'
 function Remove-Profile {
-    param([int]$Purge)
+    param([int]$Purge, [string]$Directory)
     $ErrorActionPreference = 'Stop'
     $local = [Environment]::GetFolderPath('LocalApplicationData')
     $profileDir = Join-Path $local 'ALTRunNext'
     $data = Join-Path $profileDir 'shortcuts.tsv'
     $registration = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\ALTRunNext_is1'
-    $installDir = Get-ItemPropertyValue -LiteralPath $registration -Name InstallLocation
-    $exe = Join-Path $installDir 'ALTRunNext.exe'
+    if (!$Directory) { $Directory = Get-ItemPropertyValue -LiteralPath $registration -Name InstallLocation }
+    $exe = Join-Path $Directory 'ALTRunNext.exe'
 
     $run = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey(
         'Software\Microsoft\Windows\CurrentVersion\Run', $true)
@@ -58,6 +56,3 @@ function Remove-Profile {
     $owned = "^shortcuts\.(tsv|settings\.ini|state\.tsv)(\.bak)?$|^ALTRunNext-before-restore-$id\.zip$"
     Remove-OwnedFiles $profileDir ($owned + "|^\.altrun-write-$id$|^shortcuts\.(stage-$id|altrun-tmp-\d+-\d+)$")
 }
-
-$result = Invoke-DesktopUser ${function:Remove-Profile} ([int]$PurgeProfile)
-if ($result -ne 0) { throw "Profile cleanup failed: $result" }

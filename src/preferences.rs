@@ -36,6 +36,14 @@ impl Preferences {
     pub fn number(&self, key: &str) -> i32 {
         self.get(key).parse().unwrap_or_default()
     }
+    pub fn auto_hide_delay(&self) -> i32 {
+        if self.flag("AutoHide") {
+            self.number("HideDelay")
+        } else {
+            0
+        }
+    }
+
     pub fn set(&mut self, key: &str, value: &str) -> Result<(), String> {
         if value.contains(['\0', '\r', '\n']) {
             return Err("ui.a_setting_cannot_contain_line_breaks_or".into());

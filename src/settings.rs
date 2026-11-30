@@ -198,7 +198,7 @@ const PAGES: &[Page] = &[
     },
     Page {
         name: "ui.window_position",
-        keys: &["PositionMode", "HideDelay"],
+        keys: &["PositionMode", "AutoHide", "HideDelay"],
     },
     Page {
         name: "about.title",

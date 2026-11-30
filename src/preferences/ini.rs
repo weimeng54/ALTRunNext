@@ -70,6 +70,8 @@ impl Preferences {
         let mut result = Self::default();
         let mut section = String::from("Config");
         let mut custom_text_color = false;
+        let mut auto_hide = false;
+        let mut hide_delay = None;
         for (i, line) in text.trim_start_matches('\u{feff}').lines().enumerate() {
             let line = line.trim();
             if line.is_empty() || line.starts_with([';', '#']) {
@@ -112,13 +114,29 @@ impl Preferences {
             {
                 continue;
             }
-            if SPECS.iter().any(|s| s.key.eq_ignore_ascii_case(key.trim())) {
-                custom_text_color |= key.trim().eq_ignore_ascii_case("UseCustomTextColor");
-                result.set(key.trim(), value.trim())?;
+            let key = key.trim();
+            let value = value.trim();
+            if key.eq_ignore_ascii_case("HideDelay") {
+                hide_delay = Some(value);
+            } else if SPECS.iter().any(|s| s.key.eq_ignore_ascii_case(key)) {
+                custom_text_color |= key.eq_ignore_ascii_case("UseCustomTextColor");
+                auto_hide |= key.eq_ignore_ascii_case("AutoHide");
+                result.set(key, value)?;
             } else {
                 result
                     .values
-                    .insert(format!("@{}.{}", section, key.trim()), value.trim().into());
+                    .insert(format!("@{section}.{key}"), value.into());
+            }
+        }
+        if let Some(value) = hide_delay {
+            // Old data encoded both the switch and timeout in a single value.
+            match value.parse::<i64>() {
+                Ok(0) if !auto_hide => {}
+                Ok(seconds @ 1..=3600) if !auto_hide => {
+                    result.set("AutoHide", "1")?;
+                    result.set("HideDelay", &seconds.min(59).to_string())?;
+                }
+                _ => result.set("HideDelay", value)?,
             }
         }
         if !custom_text_color && result.get("TextColor") != Self::default().get("TextColor") {

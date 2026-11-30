@@ -40,7 +40,7 @@ pub(super) fn delete_selected_command(hwnd: HWND) {
     CONFIRMING_DELETE.set(true);
     let confirmed = crate::ui::dialogs::input::confirm_details(hwnd, "ui.delete", message, None);
     CONFIRMING_DELETE.set(false);
-    let delay = STATE.with(|c| c.borrow().as_ref().unwrap().preferences.number("HideDelay"));
+    let delay = STATE.with(|c| c.borrow().as_ref().unwrap().preferences.auto_hide_delay());
     if delay > 0 {
         unsafe { SetTimer(hwnd, AUTO_HIDE, delay as u32 * 1000, None) };
     }

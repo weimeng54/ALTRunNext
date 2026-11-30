@@ -122,7 +122,7 @@ pub(super) unsafe extern "system" fn window_proc(
                 super::panel::show_focused(hwnd, edit);
                 popup_sound();
                 let delay =
-                    STATE.with(|c| c.borrow().as_ref().unwrap().preferences.number("HideDelay"));
+                    STATE.with(|c| c.borrow().as_ref().unwrap().preferences.auto_hide_delay());
                 if delay > 0 {
                     SetTimer(hwnd, AUTO_HIDE, delay as u32 * 1000, None);
                 }
@@ -355,7 +355,7 @@ pub(super) unsafe extern "system" fn window_proc(
                     change.clone().apply(&mut s.usage);
                     s.usage_writer.publish(change);
                 }
-                s.preferences.number("HideDelay")
+                s.preferences.auto_hide_delay()
             });
             if delay > 0 && unsafe { IsWindowVisible(hwnd) != 0 } {
                 unsafe {
@@ -369,7 +369,11 @@ pub(super) unsafe extern "system" fn window_proc(
                 KillTimer(hwnd, AUTO_HIDE);
                 if !CONFIRMING_DELETE.get()
                     && !execution::parameter_open()
-                    && !STATE.with(|c| c.borrow().as_ref().unwrap().moving)
+                    && STATE.with(|c| {
+                        let state = c.borrow();
+                        let s = state.as_ref().unwrap();
+                        !s.moving && s.preferences.flag("AutoHide")
+                    })
                 {
                     ShowWindow(hwnd, SW_HIDE);
                 }

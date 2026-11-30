@@ -71,9 +71,9 @@ pub const SPECS: &[Spec] = &[
     ),
     Spec {
         key: "HideDelay",
-        label: "ui.auto_hide_seconds_0_disables",
-        kind: Kind::Number(0, 3600),
-        default: "0",
+        label: "ui.auto_hide_seconds",
+        kind: Kind::Number(1, 59),
+        default: "3",
     },
     Spec {
         key: "ParamHistoryLimit",
@@ -173,4 +173,5 @@ pub const SPECS: &[Spec] = &[
         Font,
         DEFAULT_MENU_FONT
     ),
+    spec!("AutoHide", "ui.auto_hide", Bool, "0"),
 ];

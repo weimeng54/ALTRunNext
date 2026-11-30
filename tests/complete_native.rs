@@ -12,7 +12,9 @@ use std::{
 use windows_sys::Win32::System::{DataExchange::*, Memory::*};
 use windows_sys::Win32::UI::Controls::{LVM_GETITEMCOUNT, TB_ENDTRACK, TB_THUMBTRACK, TBM_SETPOS};
 use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::{RegisterHotKey, UnregisterHotKey};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+    IsWindowEnabled, RegisterHotKey, UnregisterHotKey,
+};
 use windows_sys::Win32::{Foundation::*, Graphics::Gdi::*, UI::WindowsAndMessaging::*};
 #[repr(C)]
 #[derive(Default)]
@@ -500,6 +502,32 @@ fn complete_native_settings_history_matching_and_instance_regression() {
             );
         }
         assert_eq!(SendMessageW(GetDlgItem(dialog, 2301), LB_GETCOUNT, 0, 0), 7);
+        let saved = |line: &str| {
+            std::fs::read_to_string(&settings)
+                .is_ok_and(|doc| doc.lines().any(|entry| entry == line))
+        };
+        select_page(dialog, 5);
+        let auto_hide = setting(dialog, "AutoHide");
+        let hide_delay = setting(dialog, "HideDelay");
+        assert_eq!(SendMessageW(auto_hide, BM_GETCHECK, 0, 0), 0);
+        assert_eq!(text(hide_delay), "3");
+        assert_eq!(IsWindowEnabled(hide_delay), 0);
+        SendMessageW(auto_hide, BM_CLICK, 0, 0);
+        assert_ne!(IsWindowEnabled(hide_delay), 0);
+        wait(|| saved("AutoHide=1"));
+        let commit_delay = |value| {
+            set(hide_delay, value);
+            notify_control(dialog, hide_delay, EN_KILLFOCUS);
+        };
+        commit_delay("60");
+        assert_eq!(text(hide_delay), "3");
+        commit_delay("5");
+        wait(|| saved("HideDelay=5"));
+        SendMessageW(auto_hide, BM_CLICK, 0, 0);
+        assert_eq!(IsWindowEnabled(hide_delay), 0);
+        assert_eq!(text(hide_delay), "5");
+        wait(|| saved("AutoHide=0"));
+        select_page(dialog, 6);
         assert!(GetDlgItem(dialog, 2310).is_null());
         for id in 2360..=2363 {
             assert_ne!(IsWindowVisible(GetDlgItem(dialog, id)), 0);
@@ -564,10 +592,6 @@ fn complete_native_settings_history_matching_and_instance_regression() {
         }
         notify_control(dialog, row, EN_KILLFOCUS);
         wait(|| SendMessageW(list, LB_GETITEMHEIGHT, 0, 0) == 24);
-        let saved = |line: &str| {
-            std::fs::read_to_string(&settings)
-                .is_ok_and(|doc| doc.lines().any(|entry| entry == line))
-        };
         wait(|| saved("RowHeight=24"));
         set(row, "99");
         notify_control(dialog, row, EN_KILLFOCUS);
