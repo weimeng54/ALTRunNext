@@ -376,7 +376,7 @@ unsafe extern "system" fn edit_proc(
             }
             return 0;
         }
-        if msg == WM_PRINT && w != 0 && l as u32 & PRF_NONCLIENT != 0 {
+        if msg == WM_PRINT && w != 0 && l & PRF_NONCLIENT as LPARAM != 0 {
             let result = DefSubclassProc(hwnd, msg, w, l);
             draw_edit_frame(hwnd, w as HDC, *style, false);
             return result;
