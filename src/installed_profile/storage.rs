@@ -10,7 +10,11 @@ use std::{
 use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
 
 pub(crate) const AUXILIARY: &str = ".altrun-storage";
-pub(crate) const FILES: [&str; 3] = ["shortcuts.tsv", "shortcuts.settings.ini", "shortcuts.state.tsv"];
+pub(crate) const FILES: [&str; 3] = [
+    "shortcuts.tsv",
+    "shortcuts.settings.ini",
+    "shortcuts.state.tsv",
+];
 
 pub(crate) fn auxiliary(path: &Path) -> Option<PathBuf> {
     let filename = path.file_name()?.to_str()?;
@@ -30,7 +34,10 @@ pub(crate) fn lock(path: &Path) -> Result<Option<Guard>, String> {
     };
     let metadata = fs::symlink_metadata(&directory).map_err(|error| error.to_string())?;
     if !metadata.is_dir() || metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-        return Err(format!("Invalid installed storage: {}", directory.display()));
+        return Err(format!(
+            "Invalid installed storage: {}",
+            directory.display()
+        ));
     }
     let file = OpenOptions::new()
         .read(true)
@@ -88,7 +95,8 @@ impl Guard {
         }
         let mut file = open_profile_file(target).map_err(|error| error.to_string())?;
         let mut actual = Vec::new();
-        file.read_to_end(&mut actual).map_err(|error| error.to_string())?;
+        file.read_to_end(&mut actual)
+            .map_err(|error| error.to_string())?;
         if actual != original {
             return Err(crate::localization::message(
                 "ui.file_changed_outside_altrunnext_the_file_was",
@@ -115,7 +123,11 @@ pub(crate) fn write_contents(path: &Path, contents: &[u8]) -> io::Result<()> {
 }
 
 fn open_profile_file(path: &Path) -> io::Result<File> {
-    OpenOptions::new().read(true).write(true).share_mode(0).open(path)
+    OpenOptions::new()
+        .read(true)
+        .write(true)
+        .share_mode(0)
+        .open(path)
 }
 
 fn write_to(file: &mut File, contents: &[u8]) -> io::Result<()> {

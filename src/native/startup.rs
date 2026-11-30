@@ -67,8 +67,8 @@ pub(crate) fn run() -> Result<(), String> {
     crate::localization::set_active(&preferences.get("Lang"));
     theme::publish(&preferences);
     theme::install(&preferences);
-    let seed_defaults = !data_path.try_exists().map_err(|error| error.to_string())?
-        && explicit_data.is_none();
+    let seed_defaults =
+        !data_path.try_exists().map_err(|error| error.to_string())? && explicit_data.is_none();
     let entries = if seed_defaults {
         if let Some(directory) = data_path.parent() {
             std::fs::create_dir_all(directory).map_err(|error| error.to_string())?;

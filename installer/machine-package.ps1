@@ -65,6 +65,7 @@ function Initialize-Profile {
         # Allow work files in the auxiliary folder. The folder itself stays protected.
         $acl.SetSecurityDescriptorSddlForm('O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;0x1200af;;;AU)(A;OICIIO;0x1301bf;;;AU)')
         $null = [IO.Directory]::CreateDirectory($storageDir, $acl)
+        [IO.File]::SetAttributes($storageDir, [IO.FileAttributes]::Hidden)
     }
     $acl = [Security.AccessControl.FileSecurity]::new()
     # Allow reading and editing the three files in place without Delete or Execute.

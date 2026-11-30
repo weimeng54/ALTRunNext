@@ -211,7 +211,8 @@ pub(crate) fn recover_unlocked(data: &Path) -> Result<(), String> {
                 if let Some(bytes) = old {
                     #[cfg(windows)]
                     if in_place {
-                        crate::installed_profile::write_contents(&live, &bytes).map_err(io_error)?;
+                        crate::installed_profile::write_contents(&live, &bytes)
+                            .map_err(io_error)?;
                         continue;
                     }
                     write_atomic(&live, |f| f.write_all(&bytes))?;
@@ -345,9 +346,7 @@ fn apply_restore(
         if bg.is_some() || sound.is_some() {
             fs::create_dir(&media_path).map_err(io_error)?;
             if let Some(bytes) = bg {
-                write_file(&media_path.join(super::BACKGROUND), |f| {
-                    f.write_all(&bytes)
-                })?;
+                write_file(&media_path.join(super::BACKGROUND), |f| f.write_all(&bytes))?;
             }
             if let Some(bytes) = sound {
                 write_file(&media_path.join(super::SOUND), |f| f.write_all(&bytes))?;
@@ -426,6 +425,41 @@ mod tests {
         assert_eq!(fs::read(&state).unwrap(), b"external state");
         assert!(!media.exists() && !dir.exists());
         let _ = fs::remove_dir_all(root);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn installed_restore_keeps_the_flat_files_and_recovers_a_partial_write() {
+        let root = std::env::temp_dir().join(crate::library::new_id());
+        let storage = root.join(".altrun-storage");
+        fs::create_dir_all(&storage).unwrap();
+        fs::write(root.join("ALTRunNext.installed"), []).unwrap();
+        let data = root.join("shortcuts.tsv");
+        let source = root.join("source.tsv");
+        let shortcuts = b"np\tNotepad\tnotepad.exe\t0\n";
+        fs::write(&source, shortcuts).unwrap();
+        fs::write(&data, b"calc\tCalculator\tcalc.exe\t0\n").unwrap();
+        fs::write(data.with_extension("settings.ini"), []).unwrap();
+        fs::write(data.with_extension("state.tsv"), []).unwrap();
+        let backup = Backup::capture(&source).unwrap();
+
+        let before_restore = apply(&data, backup, (false, false)).unwrap();
+        assert_eq!(before_restore.parent(), Some(storage.as_path()));
+        assert_eq!(fs::read(&data).unwrap(), shortcuts);
+        assert!(!storage.join("shortcuts.tsv").exists());
+
+        let journal = journal(&data);
+        fs::create_dir(&journal).unwrap();
+        checkpoint(&journal, &data).unwrap();
+        fs::write(ready_marker(&journal), []).unwrap();
+        fs::write(journal.join("media"), b"altrun-media-test").unwrap();
+        fs::write(journal.join("pending-0"), []).unwrap();
+        fs::write(journal.join("next-0"), b"replacement").unwrap();
+        fs::write(&data, b"replac").unwrap();
+        recover(&data).unwrap();
+        assert_eq!(fs::read(&data).unwrap(), shortcuts);
+        assert!(!journal.exists());
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[cfg(windows)]

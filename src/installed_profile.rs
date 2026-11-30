@@ -11,8 +11,8 @@ use std::{
 };
 use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
 
-pub(crate) use storage::{auxiliary, lock, write_contents};
 use storage::{AUXILIARY, FILES};
+pub(crate) use storage::{auxiliary, lock, write_contents};
 
 pub struct InstalledProfile {
     pub data: PathBuf,
@@ -38,7 +38,10 @@ impl InstalledProfile {
         let guard = lock(&self.data)?.ok_or("Invalid installed profile path")?;
         let root = self.data.with_file_name(AUXILIARY);
         let initialized = root.join("initialized");
-        if initialized.try_exists().map_err(|error| error.to_string())? {
+        if initialized
+            .try_exists()
+            .map_err(|error| error.to_string())?
+        {
             return Ok(());
         }
         let stage = root.join(crate::library::new_id());
