@@ -87,6 +87,10 @@ def check_profile_permissions(directory):
                 $file.Dispose()
                 exit 5
             } catch [UnauthorizedAccessException] {}
+            try {
+                $null = [IO.File]::ReadAllText((Join-Path $root 'data\S-1-5-18\permissions-test.txt'))
+                exit 6
+            } catch [UnauthorizedAccessException] {}
             $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
             $private = Join-Path $root "data\$sid"
             $process = Start-Process -FilePath $app -ArgumentList '--safe-mode' -WindowStyle Hidden -PassThru
@@ -105,9 +109,17 @@ def check_profile_permissions(directory):
             }
         } 0)
     """
-    result = subprocess.run(["pwsh", "-NoProfile", "-Command", command], timeout=60)
+    root = directory / "data"
+    other = root / "S-1-5-18"
+    other.mkdir()
+    try:
+        (other / "permissions-test.txt").write_text("synthetic private file", encoding="utf-8")
+        result = subprocess.run(["pwsh", "-NoProfile", "-Command", command], timeout=60)
+    finally:
+        (other / "permissions-test.txt").unlink(missing_ok=True)
+        other.rmdir()
     require(result.returncode == 0 and (directory / "data").is_dir(),
-            "A standard token can create and write its profile but cannot modify the executable")
+            "A standard token can write its profile while the executable and other profiles stay protected")
 
 
 def verify_upgrade_rollback(setup, installed):

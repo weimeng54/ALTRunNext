@@ -12,6 +12,8 @@
 
 - 新增 Windows 安装版。安装前会列出仍在运行的 ALTRunNext，退出后自动继续。首次安装按所选选项接管便携版的登录时启动和「发送到」入口，可另选开始菜单和桌面快捷方式。覆盖升级沿用安装目录并保留启动项、设置和历史。卸载前会提示退出正在运行的程序，可选择清除个人数据。\
   Added a Windows installer with options for shortcuts, launch at sign-in and Send to integration. Setup waits for running copies to exit and then continues automatically. First-time setup takes over portable sign-in and Send to entries according to your selections. Upgrades reuse the install location and preserve launch items, settings and history. The uninstaller prompts you to exit the running app before proceeding and offers an option to remove personal data.
+- 安装版把启动项、设置和使用记录保存在安装目录下，每个 Windows 账户有独立的文件夹。旧试装版的数据会在首次使用时自动迁移。\
+  The installed app keeps launch items, settings and usage history under its installation directory in a separate folder for each Windows account. It migrates trial installer data on first use.
 - 在「字体与颜色」中可单独设置菜单字体和字号。\
   Menu font and size can be set independently under Fonts and Colors.
 - 新增繁體中文界面。\

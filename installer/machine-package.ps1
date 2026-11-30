@@ -15,6 +15,8 @@ $dir = [IO.Path]::GetFullPath($Directory).TrimEnd('\')
 $arp = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\ALTRunNext_is1'
 $exe = Join-Path $dir 'ALTRunNext.exe'
 $marker = Join-Path $dir 'ALTRunNext.installed'
+$dataDir = Join-Path $dir 'data'
+$dataMarker = Join-Path $dataDir 'ALTRunNext.data'
 $uninstaller = Join-Path $dir 'Uninstall.exe'
 $startLink = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'ALTRunNext.lnk'
 $desktopLink = Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) 'ALTRunNext.lnk'
@@ -54,6 +56,32 @@ function Update-File([string]$path, [string]$source) {
 function Remove-EmptyDirectory([string]$path) {
     if ([IO.Directory]::Exists($path) -and ![IO.Directory]::GetFileSystemEntries($path).Length) {
         [IO.Directory]::Delete($path)
+    }
+}
+
+function Initialize-DataDirectory {
+    if ([IO.File]::Exists($dataMarker)) { return }
+    if ([IO.Directory]::Exists($dataDir)) { throw 'The installation data folder is not managed by ALTRunNext' }
+    $acl = [Security.AccessControl.DirectorySecurity]::new()
+    # Accounts can create a private subdirectory. Only administrators and SYSTEM
+    # can add files here or remove another account's directory.
+    $acl.SetSecurityDescriptorSddlForm('O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;0x1200a4;;;AU)')
+    $null = [IO.Directory]::CreateDirectory($dataDir, $acl)
+    $source = Join-Path $PSScriptRoot 'ALTRunNext.data'
+    [IO.File]::WriteAllText($source, 'ALTRunNext installation data')
+    Update-File $dataMarker $source
+}
+
+function Remove-UnusedDataDirectory {
+    if (![IO.File]::Exists($dataMarker)) { return }
+    $other = [IO.Directory]::GetFileSystemEntries($dataDir).Where({ $_ -ne $dataMarker }, 'First')
+    if ($other) { return }
+    [IO.File]::Delete($dataMarker)
+    if ([IO.Directory]::GetFileSystemEntries($dataDir).Length) {
+        [IO.File]::WriteAllText($dataMarker, 'ALTRunNext installation data')
+    } else {
+        try { [IO.Directory]::Delete($dataDir) }
+        catch [IO.IOException] { [IO.File]::WriteAllText($dataMarker, 'ALTRunNext installation data') }
     }
 }
 
@@ -97,11 +125,17 @@ try {
     $registered = Get-ItemProperty -LiteralPath $arp -ErrorAction SilentlyContinue
     if ($dir.Length -le 3 -or ![IO.Path]::IsPathRooted($dir)) { exit 3 }
     Assert-PlainPath $dir
+    Assert-PlainPath $dataDir
+    Assert-PlainPath $dataMarker
     if ($registered) {
         if (!$registered.InstallLocation -or $dir -ne $registered.InstallLocation.TrimEnd('\') -or
             ![IO.File]::Exists($marker)) { exit 3 }
-    } elseif (!$install -or ([IO.Directory]::Exists($dir) -and [IO.Directory]::GetFileSystemEntries($dir).Length)) {
+    } elseif (!$install) {
         exit 3
+    } elseif ([IO.Directory]::Exists($dir)) {
+        $entries = [IO.Directory]::GetFileSystemEntries($dir)
+        if ($entries.Length -and !($entries.Length -eq 1 -and $entries[0] -eq $dataDir -and
+                [IO.File]::Exists($dataMarker))) { exit 3 }
     }
     $probe = Join-Path $PSScriptRoot 'RunningApps.exe'
     if ($install) {
@@ -119,6 +153,7 @@ try {
     try {
         if ($install) {
             $null = [IO.Directory]::CreateDirectory($languageDir)
+            Initialize-DataDirectory
             foreach ($file in $files) { Update-File (Join-Path $dir $file) (Join-Path $payload $file) }
             if (!$registered) {
                 if ($Options -band 1) { Update-Shortcut $startLink $true }
@@ -165,11 +200,16 @@ try {
             [IO.File]::Delete($change.Path)
             if ($change.Previous) { [IO.File]::Move($change.Previous, $change.Path) }
         }
+        if ($install) { Remove-EmptyDirectory $dataDir }
         if (!$registered) { Remove-EmptyDirectory $languageDir; Remove-EmptyDirectory $dir }
         throw $failure
     }
     foreach ($change in $changes) { if ($change.Previous) { [IO.File]::Delete($change.Previous) } }
-    if (!$install) { Remove-EmptyDirectory $languageDir; Remove-EmptyDirectory $dir }
+    if (!$install) {
+        Remove-UnusedDataDirectory
+        Remove-EmptyDirectory $languageDir
+        Remove-EmptyDirectory $dir
+    }
 } finally {
     $mutex.ReleaseMutex()
     $mutex.Dispose()

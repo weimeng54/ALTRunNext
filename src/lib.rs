@@ -41,6 +41,9 @@ pub fn windows_system_directory() -> Result<std::path::PathBuf, String> {
 pub mod backup;
 pub mod browser_bookmarks;
 #[cfg(windows)]
+#[doc(hidden)]
+pub mod installed_profile;
+#[cfg(windows)]
 pub mod integration;
 mod language_pack;
 pub mod launch;

@@ -18,12 +18,28 @@ pub(crate) fn run() -> Result<(), String> {
         };
         crate::ui::geometry::set_test_dpi(dpi);
     }
-    let explicit_data = args.iter().position(|a| a == "--data");
-    let data_path = if let Some(i) = explicit_data {
-        std::path::absolute(args.get(i + 1).ok_or("--data needs a path")?)
-            .map_err(|e| e.to_string())?
+    let exe = std::env::current_exe().map_err(|error| error.to_string())?;
+    let explicit_data = args
+        .iter()
+        .position(|arg| arg == "--data")
+        .map(|i| {
+            std::path::absolute(args.get(i + 1).ok_or("--data needs a path")?)
+                .map_err(|error| error.to_string())
+        })
+        .transpose()?;
+    let installed = altrun_probe::installed_profile::InstalledProfile::for_executable(&exe)
+        .map_err(|error| error.to_string())?
+        .filter(|profile| {
+            explicit_data.as_ref().is_none_or(|path| {
+                *path == profile.data || profile.legacy_data.as_ref() == Some(path)
+            })
+        });
+    let data_path = if let Some(profile) = &installed {
+        profile.data.clone()
     } else {
-        crate::installed::default_data_path().map_err(|e| e.to_string())?
+        explicit_data
+            .clone()
+            .unwrap_or_else(|| exe.with_file_name("shortcuts.tsv"))
     };
     let intake = args
         .iter()
@@ -40,6 +56,9 @@ pub(crate) fn run() -> Result<(), String> {
     let Some(instance_lock) = crate::instance::acquire(&data_path, &intake)? else {
         return Ok(());
     };
+    if let Some(profile) = &installed {
+        profile.prepare()?;
+    }
     altrun_probe::backup::recover(&data_path)?;
     let (settings_file, settings_text) =
         altrun_probe::state_store::TextFile::open(&data_path.with_extension("settings.ini"))?;
@@ -49,7 +68,7 @@ pub(crate) fn run() -> Result<(), String> {
     theme::publish(&preferences);
     theme::install(&preferences);
     let seed_defaults = !data_path.try_exists().map_err(|error| error.to_string())?
-        && (explicit_data.is_none() || crate::installed::is_installed_profile(&data_path));
+        && (explicit_data.is_none() || installed.is_some());
     let entries = if seed_defaults {
         if let Some(directory) = data_path.parent() {
             std::fs::create_dir_all(directory).map_err(|error| error.to_string())?;

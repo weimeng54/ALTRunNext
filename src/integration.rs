@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 
 //! Per-user startup and File Explorer integration for each data file.
+use crate::installed_profile::InstalledProfile;
 use std::{
     path::{Path, PathBuf},
     ptr::null_mut,
@@ -33,8 +34,12 @@ impl Integration {
             let folder = PathBuf::from(String::from_utf16_lossy(
                 &b[..b.iter().position(|c| *c == 0).unwrap_or(0)],
             ));
+            let executable = std::env::current_exe().map_err(|e| e.to_string())?;
+            let legacy = installed_legacy_data(&executable, &data)?;
+            // Keep the Run value name so StartupApproved keeps the user's Windows setting.
+            let identity = legacy.as_deref().unwrap_or(&data);
             let mut hash = 0u64;
-            for byte in data.to_string_lossy().to_lowercase().bytes() {
+            for byte in identity.to_string_lossy().to_lowercase().bytes() {
                 hash = hash.wrapping_mul(131).wrapping_add(byte as u64);
             }
             let name = format!("ALTRunNext-{hash:016x}");
@@ -42,7 +47,7 @@ impl Integration {
                 registry: r"Software\Microsoft\Windows\CurrentVersion\Run".into(),
                 send_to: folder.join("ALTRunNext.lnk"),
                 name,
-                executable: std::env::current_exe().map_err(|e| e.to_string())?,
+                executable,
                 data,
             };
             if integration
@@ -200,10 +205,19 @@ impl Integration {
         }
         let link = crate::shell_link::read(&self.send_to)
             .ok_or("ui.could_not_read_the_send_to_shortcut")?;
+        let executable = self.executable.to_string_lossy();
         if !same_link_text(&link.arguments, &self.link_arguments()) {
+            if same_link_text(&link.path, &executable)
+                && let Some(legacy) = installed_legacy_data(&self.executable, &self.data)?
+                && same_link_text(
+                    &link.arguments,
+                    &format!("--enable-launch --data \"{}\" --add", legacy.display()),
+                )
+            {
+                return Ok(LinkState::PreviousExecutable);
+            }
             return Ok(LinkState::Other);
         }
-        let executable = self.executable.to_string_lossy();
         let current_icon = link
             .icon
             .is_some_and(|(path, index)| index == 0 && same_link_text(&path, &executable));
@@ -274,6 +288,13 @@ impl Integration {
         }
         result
     }
+}
+
+fn installed_legacy_data(exe: &Path, data: &Path) -> Result<Option<PathBuf>, String> {
+    Ok(InstalledProfile::for_executable(exe)
+        .map_err(|error| error.to_string())?
+        .filter(|profile| profile.data == data)
+        .and_then(|profile| profile.legacy_data))
 }
 
 #[derive(PartialEq, Eq)]
