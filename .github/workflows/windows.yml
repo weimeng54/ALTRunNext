@@ -65,15 +65,6 @@ jobs:
         run: cargo clippy --all-targets --locked -- -D warnings
       - name: Release build
         run: cargo build --release --locked --target x86_64-pc-windows-msvc --bin ALTRunNext
-      - name: Test startup and settings with the release executable
-        timeout-minutes: 2
-        env:
-          RUST_BACKTRACE: '1'
-          RUST_TEST_THREADS: '1'
-          ALTRUN_CONTRAST_DESKTOP: ${{ runner.environment }}
-        run: |
-          $env:ALTRUN_RELEASE_SMOKE_EXE = (Resolve-Path target/x86_64-pc-windows-msvc/release/ALTRunNext.exe).Path
-          cargo test --locked --test review_startup_hotkeys --test complete_native --test native --test manager --test localization_native --test review_send_to --test review_031 --test review_parameter_edit --test review_parameter_ime
       - name: Package launcher
         shell: pwsh
         run: |
@@ -115,6 +106,15 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Move-Item -LiteralPath $setup -Destination "target/$name-Setup.exe"
           Copy-Item target/ALTRunNext-Win11-x64.zip "target/$name.zip"
+      - name: Test startup and settings with the release executable
+        timeout-minutes: 2
+        env:
+          RUST_BACKTRACE: '1'
+          RUST_TEST_THREADS: '1'
+          ALTRUN_CONTRAST_DESKTOP: ${{ runner.environment }}
+        run: |
+          $env:ALTRUN_RELEASE_SMOKE_EXE = (Resolve-Path target/x86_64-pc-windows-msvc/release/ALTRunNext.exe).Path
+          cargo test --locked --test review_startup_hotkeys --test complete_native --test native --test manager --test localization_native --test review_send_to --test review_031 --test review_parameter_edit --test review_parameter_ime
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
