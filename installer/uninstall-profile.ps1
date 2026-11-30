@@ -10,10 +10,8 @@ function Remove-Profile {
     $registration = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\ALTRunNext_is1'
     $installDir = Get-ItemPropertyValue -LiteralPath $registration -Name InstallLocation
     $exe = Join-Path $installDir 'ALTRunNext.exe'
-    $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-    $profileDir = Join-Path $installDir "data\$sid"
     $legacyDir = Join-Path $local 'ALTRunNext'
-    $datasets = @((Join-Path $profileDir 'shortcuts.tsv'), (Join-Path $legacyDir 'shortcuts.tsv'))
+    $datasets = @((Join-Path $installDir 'shortcuts.tsv'), (Join-Path $legacyDir 'shortcuts.tsv'))
     $commands = @($datasets | ForEach-Object { '"{0}" --enable-launch --data "{1}"' -f $exe, $_ })
     $arguments = @($datasets | ForEach-Object { '--enable-launch --data "{0}" --add' -f $_ })
 
@@ -39,17 +37,18 @@ function Remove-Profile {
     }
     if (!$Purge) { return }
 
-    function Remove-OwnedFiles([string]$directory, [string]$files) {
+    function Remove-OwnedFiles([string]$directory, [string]$files, [switch]$KeepDirectory) {
         if ([IO.File]::GetAttributes($directory) -band [IO.FileAttributes]::ReparsePoint) { return }
         foreach ($file in [IO.Directory]::EnumerateFiles($directory)) {
             if ([IO.Path]::GetFileName($file) -match $files) { [IO.File]::Delete($file) }
         }
-        if (![IO.Directory]::GetFileSystemEntries($directory).Length) {
+        if (!$KeepDirectory -and ![IO.Directory]::GetFileSystemEntries($directory).Length) {
             [IO.Directory]::Delete($directory)
         }
     }
 
-    foreach ($profile in $profileDir, $legacyDir) {
+    $scratch = Join-Path $installDir '.altrun-storage'
+    foreach ($profile in $scratch, $legacyDir) {
         if (![IO.Directory]::Exists($profile) -or
             ([IO.File]::GetAttributes($profile) -band [IO.FileAttributes]::ReparsePoint)) { continue }
         $id = 'item-[0-9a-f]+-[0-9a-f]+-[0-9a-f]+'
@@ -62,7 +61,12 @@ function Remove-Profile {
             }
         }
         $owned = "^shortcuts\.(tsv|settings\.ini|state\.tsv)(\.bak)?$|^ALTRunNext-before-restore-$id\.zip$"
-        Remove-OwnedFiles $profile ($owned + "|^\.altrun-write-$id$|^shortcuts\.(stage-$id|altrun-tmp-\d+-\d+)$")
+        $temp = "^\.altrun-write-$id$|^shortcuts\.(stage-$id|altrun-tmp-\d+-\d+)$"
+        if ($profile -eq $scratch) {
+            Remove-OwnedFiles $profile ($owned + '|' + $temp + '|^(profile\.lock|initialized|write-finished|shortcuts\.(tsv|settings\.ini|state\.tsv)\.pending)$') -KeepDirectory
+        } else {
+            Remove-OwnedFiles $profile ($owned + '|' + $temp)
+        }
     }
 }
 

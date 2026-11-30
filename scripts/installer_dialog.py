@@ -146,7 +146,7 @@ def exercise_wizard(executable, *, uninstall=False, upgrade=False, choices=None,
                 if choices is None:
                     capture_wizard(dialog, "nsis-upgrade.png" if upgrade else "nsis-options.png")
                 options_seen = True
-            check = controls.get("Also delete this user's installed launch items, settings and history")
+            check = controls.get("Also delete the shared launch items, settings and history")
             if check and not verified:
                 if user.SendMessageW(check, 0xF0, 0, 0) != 0:  # BM_GETCHECK
                     raise RuntimeError("Purge checkbox was selected by default")

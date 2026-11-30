@@ -26,6 +26,8 @@ impl TextFile {
 
     /// Capture the bytes used for conflict detection, without decoding a replacement target.
     pub fn snapshot(path: &Path) -> Result<Self, String> {
+        #[cfg(windows)]
+        let _guard = crate::installed_profile::lock(path)?;
         let original = match std::fs::read(path) {
             Ok(bytes) => Some(bytes),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
@@ -43,6 +45,8 @@ impl TextFile {
 
     pub fn save(&mut self, text: &str) -> Result<(), String> {
         use std::io::Write;
+        #[cfg(windows)]
+        let installed = crate::installed_profile::lock(&self.path)?;
         let current = match std::fs::read(&self.path) {
             Ok(b) => Some(b),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
@@ -53,6 +57,16 @@ impl TextFile {
                 "ui.file_changed_outside_altrunnext_the_file_was",
                 &[("file", &self.path.to_string_lossy())],
             ));
+        }
+        #[cfg(windows)]
+        if let Some(guard) = installed {
+            guard.replace(
+                &self.path,
+                current.as_deref().unwrap_or_default(),
+                text.as_bytes(),
+            )?;
+            self.original = Some(text.as_bytes().to_vec());
+            return Ok(());
         }
         let stage = self
             .path

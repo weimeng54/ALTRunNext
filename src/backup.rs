@@ -16,6 +16,8 @@ mod transaction;
 mod zip;
 pub use selection::{Contents, RestoreItems, RestoreSelection};
 pub use transaction::{apply, apply_selected, recover, recovery_pending};
+#[cfg(windows)]
+pub(crate) use transaction::{move_into_place, recover_unlocked, write_atomic};
 
 const MANIFEST: &str = "manifest.json";
 const SHORTCUTS: &str = "shortcuts.tsv";
@@ -70,6 +72,8 @@ impl Backup {
     }
 
     pub fn capture_selected(data: &Path, contents: Contents) -> Result<Self, String> {
+        #[cfg(windows)]
+        let _guard = crate::installed_profile::lock(data)?;
         let read = |selected, path: &Path, key| {
             if selected { file(path, key) } else { Ok(None) }
         };

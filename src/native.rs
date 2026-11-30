@@ -11,7 +11,7 @@ use crate::{
     },
 };
 use altrun_probe::usage::UsageChange;
-use altrun_probe::{Entry, SearchIndex, advance, parse_entries};
+use altrun_probe::{Entry, SearchIndex, advance};
 use std::{
     cell::{Cell, RefCell},
     mem::zeroed,

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 GPT-6.2 Sol
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 
-mod directory;
+mod storage;
 
 use std::{
     fs,
@@ -11,10 +11,12 @@ use std::{
 };
 use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
 
+pub(crate) use storage::{auxiliary, lock, write_contents};
+use storage::{AUXILIARY, FILES};
+
 pub struct InstalledProfile {
     pub data: PathBuf,
     pub legacy_data: Option<PathBuf>,
-    sid: String,
 }
 
 impl InstalledProfile {
@@ -22,44 +24,101 @@ impl InstalledProfile {
         if !exe.with_file_name("ALTRunNext.installed").try_exists()? {
             return Ok(None);
         }
-        let sid = directory::current_user_sid()?;
         let legacy_data = std::env::var_os("LOCALAPPDATA")
             .map(PathBuf::from)
             .filter(|path| path.is_absolute())
             .map(|path| path.join("ALTRunNext").join("shortcuts.tsv"));
         Ok(Some(Self {
-            data: exe.with_file_name("data").join(&sid).join("shortcuts.tsv"),
+            data: exe.with_file_name(FILES[0]),
             legacy_data,
-            sid,
         }))
     }
 
     pub fn prepare(&self) -> Result<(), String> {
-        let destination = self.data.parent().expect("installed profile directory");
-        let root = destination.parent().expect("installed data directory");
-        if !plain_directory(root).map_err(|error| error.to_string())? {
-            return Err(format!(
-                "Installed data directory is missing: {}",
-                root.display()
-            ));
-        }
-        if directory::is_owned_profile(destination, &self.sid).map_err(|error| error.to_string())? {
+        let guard = lock(&self.data)?.ok_or("Invalid installed profile path")?;
+        let root = self.data.with_file_name(AUXILIARY);
+        let initialized = root.join("initialized");
+        if initialized.try_exists().map_err(|error| error.to_string())? {
             return Ok(());
         }
-
         let stage = root.join(crate::library::new_id());
-        directory::create_private(&stage, &self.sid).map_err(|error| error.to_string())?;
+        fs::create_dir(&stage).map_err(|error| error.to_string())?;
         let result = (|| {
             if let Some(source) = self.legacy_data.as_deref().and_then(Path::parent) {
                 copy_legacy(source, &stage).map_err(|error| error.to_string())?;
-                crate::backup::recover(&stage.join("shortcuts.tsv"))?;
+                crate::backup::recover(&stage.join(FILES[0]))?;
             }
-            fs::rename(&stage, destination).map_err(|error| error.to_string())
+            copy_media(&stage, &root).map_err(|error| error.to_string())?;
+            for name in &FILES[1..] {
+                let live = self.data.with_file_name(name);
+                let current = fs::read(&live).map_err(|error| error.to_string())?;
+                if current.is_empty()
+                    && let Some(mut old) = read_optional(&stage.join(name))?
+                {
+                    if *name == FILES[1] {
+                        old = rebase_media(old, &root)?;
+                    }
+                    guard.replace(&live, &current, &old)?;
+                }
+            }
+            let existing = fs::read(&self.data).map_err(|error| error.to_string())?;
+            if existing.is_empty() {
+                let items = match read_optional(&stage.join(FILES[0]))? {
+                    Some(items) => items,
+                    None => {
+                        let settings = fs::read(self.data.with_file_name(FILES[1]))
+                            .map_err(|error| error.to_string())?;
+                        let settings = crate::preferences::Preferences::parse(
+                            &crate::library::decode(&settings)?,
+                        )?;
+                        crate::localization::set_active(&settings.get("Lang"));
+                        crate::library::serialize(&default_entries()?)?.into_bytes()
+                    }
+                };
+                guard.replace(&self.data, &existing, &items)?;
+            }
+            crate::backup::write_atomic(&initialized, |_| Ok(()))
         })();
-        if result.is_err() {
-            let _ = fs::remove_dir_all(stage);
-        }
+        let _ = fs::remove_dir_all(stage);
         result
+    }
+}
+
+pub fn default_entries() -> Result<Vec<crate::Entry>, String> {
+    let mut entries = crate::parse_entries(include_str!("../assets/shortcuts.tsv"))?;
+    for entry in &mut entries {
+        entry.name = crate::localization::tr(&entry.name);
+    }
+    Ok(entries)
+}
+
+fn read_optional(path: &Path) -> Result<Option<Vec<u8>>, String> {
+    match fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+fn rebase_media(bytes: Vec<u8>, root: &Path) -> Result<Vec<u8>, String> {
+    let mut settings = crate::preferences::Preferences::parse(&crate::library::decode(&bytes)?)?;
+    let mut changed = false;
+    for key in ["BGFileName", "PopupFileName"] {
+        let value = settings.get(key);
+        let path = Path::new(&value);
+        if path.parent().is_some_and(|parent| {
+            parent.components().count() == 1
+                && parent.to_string_lossy().starts_with("altrun-media-item-")
+        }) && root.join(path).is_file()
+        {
+            settings.set(key, &Path::new(AUXILIARY).join(path).to_string_lossy())?;
+            changed = true;
+        }
+    }
+    if changed {
+        Ok(settings.text().into_bytes())
+    } else {
+        Ok(bytes)
     }
 }
 
@@ -84,15 +143,8 @@ fn copy_legacy(source: &Path, destination: &Path) -> io::Result<()> {
         return Ok(());
     }
     copy_entries(source, destination, |name| {
-        matches!(
-            name,
-            "shortcuts.tsv"
-                | "shortcuts.settings.ini"
-                | "shortcuts.state.tsv"
-                | "shortcuts.tsv.bak"
-                | "shortcuts.settings.ini.bak"
-                | "shortcuts.state.tsv.bak"
-        ) || (name.starts_with("ALTRunNext-before-restore-item-") && name.ends_with(".zip"))
+        FILES.contains(&name)
+            || (name.starts_with("ALTRunNext-before-restore-item-") && name.ends_with(".zip"))
     })?;
     for entry in fs::read_dir(source)? {
         let entry = entry?;
@@ -115,6 +167,24 @@ fn copy_legacy(source: &Path, destination: &Path) -> io::Result<()> {
             copy_entries(&path, &target, |name| {
                 matches!(name, "background.bin" | "notify.wav")
             })?;
+        }
+    }
+    Ok(())
+}
+
+fn copy_media(stage: &Path, root: &Path) -> io::Result<()> {
+    for entry in fs::read_dir(stage)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let name_text = name.to_string_lossy();
+        if name_text.starts_with("altrun-media-item-")
+            || (name_text.starts_with("ALTRunNext-before-restore-item-")
+                && name_text.ends_with(".zip"))
+        {
+            let destination = root.join(name);
+            if !destination.try_exists()? {
+                fs::rename(entry.path(), &destination)?;
+            }
         }
     }
     Ok(())

@@ -88,39 +88,37 @@ def check_profile_permissions(directory):
                 exit 5
             } catch [UnauthorizedAccessException] {}
             try {
-                $null = [IO.File]::ReadAllText((Join-Path $root 'data\S-1-5-18\permissions-test.txt'))
+                $file = [IO.File]::OpenWrite((Join-Path $root 'permissions-test.tmp'))
+                $file.Dispose()
                 exit 6
             } catch [UnauthorizedAccessException] {}
-            $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-            $private = Join-Path $root "data\$sid"
             $process = Start-Process -FilePath $app -ArgumentList '--safe-mode' -WindowStyle Hidden -PassThru
             try {
-                $file = Join-Path $private 'shortcuts.tsv'
-                for ($i = 0; $i -lt 80 -and ![IO.File]::Exists($file); $i++) {
+                $file = Join-Path $root 'shortcuts.tsv'
+                for ($i = 0; $i -lt 80 -and !(Get-Item $file -ErrorAction SilentlyContinue).Length; $i++) {
                     if ($process.HasExited) { exit 7 }
                     Start-Sleep -Milliseconds 100
                 }
-                if (![IO.File]::Exists($file)) { exit 8 }
-                if ($private -notin [IO.Directory]::GetDirectories((Join-Path $root 'data'))) { exit 9 }
-                $temporary = Join-Path $private 'permissions-test.tmp'
-                [IO.File]::WriteAllText($temporary, 'probe')
-                [IO.File]::Delete($temporary)
+                if (!(Get-Item $file -ErrorAction SilentlyContinue).Length) { exit 8 }
+                foreach ($name in 'shortcuts.tsv','shortcuts.settings.ini','shortcuts.state.tsv') {
+                    $opened = [IO.File]::OpenWrite((Join-Path $root $name))
+                    $opened.Dispose()
+                }
             } finally {
                 if (!$process.HasExited) { $process.Kill(); $process.WaitForExit() }
             }
         } 0)
     """
-    root = directory / "data"
-    other = root / "S-1-5-18"
-    other.mkdir()
-    try:
-        (other / "permissions-test.txt").write_text("synthetic private file", encoding="utf-8")
-        result = subprocess.run(["pwsh", "-NoProfile", "-Command", command], timeout=60)
-    finally:
-        (other / "permissions-test.txt").unlink(missing_ok=True)
-        other.rmdir()
-    require(result.returncode == 0 and (directory / "data").is_dir(),
-            "A standard token can browse to and write its profile while the executable and other profiles stay protected")
+    result = subprocess.run(["pwsh", "-NoProfile", "-Command", command], timeout=60)
+    require(result.returncode == 0 and not (directory / "data").exists(),
+            "A standard token can write the flat shared profile while the program directory remains protected")
+
+
+def profile_hashes(directory):
+    files = hashes(directory)
+    return {name: digest for name, digest in files.items()
+            if name.name in ("shortcuts.tsv", "shortcuts.settings.ini", "shortcuts.state.tsv")
+            or name.parts[0] == ".altrun-storage" and name.name != "profile.lock"}
 
 
 def verify_upgrade_rollback(setup, installed):
@@ -256,9 +254,7 @@ if __name__ == "__main__":
     work = Path(os.environ["RUNNER_TEMP"]) / "ALTRunNext installation test"
     installed, portable, old = (work / n for n in ("Custom installation", "Portable", "Previous payload"))
     legacy_profile = Path(os.environ["LOCALAPPDATA"]) / "ALTRunNext"
-    sid = subprocess.check_output(["pwsh", "-NoProfile", "-Command",
-                                   "[Security.Principal.WindowsIdentity]::GetCurrent().User.Value"], text=True).strip()
-    profile = installed / "data" / sid
+    profile = installed
     require(not registration() and not legacy_profile.exists(), "Clean machine profile")
     work.mkdir()
     with ZipFile("target/ALTRunNext-Win11-x64.zip") as archive:
@@ -303,7 +299,7 @@ if __name__ == "__main__":
     alternate.unlink()
     install(setup, "fresh-silent")
     default_dir = Path(registration()["InstallLocation"])
-    default_profile = default_dir / "data" / sid
+    default_profile = default_dir
     require(default_dir == Path(os.environ["ProgramFiles"]) / "ALTRunNext", "First install uses Program Files")
     require(shell_state(default_dir, default_profile) == (False, False, True, True), "Fresh install enabled sign-in and Send to without creating shortcuts")
     check_profile_permissions(default_dir)
@@ -358,14 +354,14 @@ if __name__ == "__main__":
             "Both switches can be enabled and disabled independently in installed Settings after opting out")
     create_shell_entries(portable, portable_data, portable_run)
     before_upgrade_link = portable_link.read_bytes()
-    custom_profile = hashes(default_profile)
+    custom_profile = profile_hashes(default_profile)
     with running_launcher(default_dir, ("--data", str(work / "upgrade-test.tsv"))) as active:
         def exit_installed(paths):
             require(str(default_dir / "ALTRunNext.exe") in paths, "Upgrade listed the running installed executable")
             ctypes.windll.user32.PostMessageW(active, 0x111, 18002, 0)
         exercise_wizard(setup, upgrade=True, on_wait=exit_installed)
     check_post_install_launch(default_dir, True)
-    require(hashes(default_profile) == custom_profile, "Interactive upgrade preserved every existing profile file")
+    require(profile_hashes(default_profile) == custom_profile, "Interactive upgrade preserved every existing profile file")
     require(shell_state(default_dir, default_profile) == (True, True, False, False), "Interactive upgrade preserved custom integrations")
     require(registered_run(portable_run) == old_command and portable_link.read_bytes() == before_upgrade_link,
             "Upgrade skipped takeover of independently re-enabled portable integrations")
@@ -408,23 +404,26 @@ if __name__ == "__main__":
         winreg.SetValueEx(key, legacy_name, 0, winreg.REG_BINARY, disabled)
     install(old_setup, "upgrade-from-inno")
     launch(installed, arguments=("--enable-launch", "--data", str(legacy_items)))
-    before = hashes(profile)
-    require(before == {name: digest for name, digest in legacy_before.items() if name != Path(notes.name)}
+    before = profile_hashes(profile)
+    require(all(before.get(name) == legacy_before[name]
+                for name in map(Path, ("shortcuts.tsv", "shortcuts.settings.ini", "shortcuts.state.tsv")))
+            and all(before.get(Path(".altrun-storage") / name) == digest
+                    for name, digest in legacy_before.items() if name.parts[0].startswith("altrun-media-"))
             and hashes(legacy_profile) == legacy_before,
-            "A legacy sign-in command migrates known profile files byte for byte without altering the source")
+            "A legacy sign-in command migrates all three files beside the executable without altering the source")
     require(registered_run(legacy_name, approved_key) == disabled and legacy_send_to.exists(),
             "Migration preserved the user's disabled Startup Apps state and Send to registration")
     items = profile / "shortcuts.tsv"
     require(not list(installed.glob("unins000.*")), "Migration retired the Inno uninstaller")
     require(Path(registration()["UninstallString"].strip('"')).name == "Uninstall.exe", "NSIS owns the existing registration")
     verify_upgrade_rollback(setup, installed)
-    require(hashes(profile) == before, "Failed upgrade preserved every profile file byte for byte")
+    require(profile_hashes(profile) == before, "Failed upgrade preserved every profile file byte for byte")
     install(setup, "native-upgrade")
     entry = registration()
     require(Path(entry["InstallLocation"]) == installed and entry["DisplayVersion"] == version
             and entry["DisplayName"].startswith("ALTRunNext") and Path(entry["UninstallString"].strip('"')).is_file(),
             "Upgrade reused the previous directory and updated the Installed apps entry")
-    require(hashes(profile) == before, "All profile files match byte for byte after upgrading")
+    require(profile_hashes(profile) == before, "All profile files match byte for byte after upgrading")
     actual = hashes(installed)
     require(all(actual.get(name) == digest for name, digest in payload.items()), "All installed payload hashes match ZIP")
     uninstall = Path(entry["UninstallString"].strip('"'))
@@ -438,7 +437,7 @@ if __name__ == "__main__":
     link = create_shell_entries(installed, items, own_run)
     install(uninstall, "keep")
     require(not registered_run(own_run) and not link.exists(), "Installed startup and Send to entries were removed")
-    require(not registration() and not (installed / "ALTRunNext.exe").exists() and hashes(profile) == before,
+    require(not registration() and not (installed / "ALTRunNext.exe").exists() and profile_hashes(profile) == before,
             "Default uninstall removed program and kept all user data")
     require(not registered_run(legacy_name), "Uninstall also removed the legacy installed Run value")
     items.write_bytes(b"")

@@ -26,7 +26,7 @@ fn write_file(
 }
 
 #[cfg(windows)]
-fn move_into_place(path: &Path, stage: &Path) -> std::io::Result<()> {
+pub(crate) fn move_into_place(path: &Path, stage: &Path) -> std::io::Result<()> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Storage::FileSystem::{
         MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH, MoveFileExW,
@@ -56,7 +56,7 @@ fn move_into_place(path: &Path, stage: &Path) -> std::io::Result<()> {
     fs::rename(stage, path)
 }
 
-pub(super) fn write_atomic(
+pub(crate) fn write_atomic(
     path: &Path,
     writer: impl FnOnce(&mut File) -> std::io::Result<()>,
 ) -> Result<(), String> {
@@ -80,7 +80,24 @@ fn journal(data: &Path) -> PathBuf {
         .unwrap_or_else(|| std::ffi::OsStr::new("shortcuts.tsv"))
         .to_os_string();
     name.push(".restore");
-    data.with_file_name(name)
+    adjacent(data).join(name)
+}
+
+fn adjacent(data: &Path) -> PathBuf {
+    #[cfg(windows)]
+    if let Some(path) = crate::installed_profile::auxiliary(data) {
+        return path;
+    }
+    data.parent().unwrap_or_else(|| Path::new(".")).into()
+}
+
+fn replace_target(path: &Path, stage: &Path) -> Result<(), String> {
+    #[cfg(windows)]
+    if crate::installed_profile::auxiliary(path).is_some() {
+        let bytes = fs::read(stage).map_err(io_error)?;
+        return crate::installed_profile::write_contents(path, &bytes).map_err(io_error);
+    }
+    move_into_place(path, stage).map_err(io_error)
 }
 
 fn regular(path: &Path, directory: bool) -> Result<bool, String> {
@@ -141,6 +158,14 @@ fn checkpoint(dir: &Path, data: &Path) -> Result<[Option<Vec<u8>>; 3], String> {
 }
 
 pub fn recover(data: &Path) -> Result<(), String> {
+    #[cfg(windows)]
+    if crate::installed_profile::lock(data)?.is_some() {
+        return Ok(());
+    }
+    recover_unlocked(data)
+}
+
+pub(crate) fn recover_unlocked(data: &Path) -> Result<(), String> {
     let dir = journal(data);
     if !regular(&dir, true)? {
         return Ok(());
@@ -165,13 +190,18 @@ pub fn recover(data: &Path) -> Result<(), String> {
             });
         }
         for (i, old) in originals.into_iter().enumerate() {
-            // A successful replacement consumes its staged file atomically.
+            // A portable replacement consumes its stage. Installed writes keep
+            // the stage since replacing the directory entry requires elevation.
+            let live = target(data, i);
+            #[cfg(windows)]
+            let in_place = crate::installed_profile::auxiliary(&live).is_some();
+            #[cfg(not(windows))]
+            let in_place = false;
             if !regular(&dir.join(format!("pending-{i}")), false)?
-                || regular(&dir.join(format!("next-{i}")), false)?
+                || (!in_place && regular(&dir.join(format!("next-{i}")), false)?)
             {
                 continue;
             }
-            let live = target(data, i);
             let actual = if regular(&live, false)? {
                 super::file(&live, FILES[i])?
             } else {
@@ -179,6 +209,11 @@ pub fn recover(data: &Path) -> Result<(), String> {
             };
             if old != actual {
                 if let Some(bytes) = old {
+                    #[cfg(windows)]
+                    if in_place {
+                        crate::installed_profile::write_contents(&live, &bytes).map_err(io_error)?;
+                        continue;
+                    }
                     write_atomic(&live, |f| f.write_all(&bytes))?;
                 } else {
                     fs::remove_file(&live).map_err(io_error)?;
@@ -193,7 +228,7 @@ pub fn recover(data: &Path) -> Result<(), String> {
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b == b'-')
         {
-            let media = data.with_file_name(name);
+            let media = adjacent(data).join(name);
             if regular(&media, true)? {
                 for name in [super::BACKGROUND, super::SOUND] {
                     let path = media.join(name);
@@ -237,14 +272,26 @@ fn apply_restore(
     selected: Option<(RestoreSelection, &[Entry])>,
 ) -> Result<PathBuf, String> {
     let dir = journal(data);
-    // Handle an interrupted restore before creating another journal.
-    recover(data)?;
-    let current_zip = data.with_file_name(format!(
+    #[cfg(windows)]
+    let installed = crate::installed_profile::lock(data)?;
+    #[cfg(windows)]
+    let needs_recovery = installed.is_none();
+    #[cfg(not(windows))]
+    let needs_recovery = true;
+    if needs_recovery {
+        recover_unlocked(data)?;
+    }
+    let root = adjacent(data);
+    let current_zip = root.join(format!(
         "ALTRunNext-before-restore-{}.zip",
         crate::library::new_id()
     ));
     fs::create_dir(&dir).map_err(io_error)?;
     let media_name = format!("altrun-media-{}", crate::library::new_id());
+    let media_path = root.join(&media_name);
+    let media_relative = media_path
+        .strip_prefix(data.parent().unwrap_or_else(|| Path::new(".")))
+        .unwrap_or_else(|_| Path::new(&media_name));
     let result = (|| {
         let originals = checkpoint(&dir, data)?;
         let [items, history] = if let Some((selection, expected)) = selected {
@@ -267,14 +314,14 @@ fn apply_restore(
             settings.set("AutoRun", if integrations.0 { "1" } else { "0" })?;
             settings.set("AddToSendTo", if integrations.1 { "1" } else { "0" })?;
             if backup.background.is_some() {
-                let path = Path::new(&media_name).join(super::BACKGROUND);
+                let path = media_relative.join(super::BACKGROUND);
                 settings.set("BGFileName", &path.to_string_lossy())?;
             } else {
                 settings.set("BGFileName", "")?;
                 settings.set("ShowSkin", "0")?;
             }
             let popup = if backup.sound.is_some() {
-                Path::new(&media_name).join(super::SOUND)
+                media_relative.join(super::SOUND)
             } else {
                 crate::preferences::DEFAULT_POPUP_SOUND.into()
             };
@@ -296,15 +343,14 @@ fn apply_restore(
         }
         write_atomic(&ready_marker(&dir), |_| Ok(()))?;
         if bg.is_some() || sound.is_some() {
-            let destination = data.with_file_name(&media_name);
-            fs::create_dir(&destination).map_err(io_error)?;
+            fs::create_dir(&media_path).map_err(io_error)?;
             if let Some(bytes) = bg {
-                write_file(&destination.join(super::BACKGROUND), |f| {
+                write_file(&media_path.join(super::BACKGROUND), |f| {
                     f.write_all(&bytes)
                 })?;
             }
             if let Some(bytes) = sound {
-                write_file(&destination.join(super::SOUND), |f| f.write_all(&bytes))?;
+                write_file(&media_path.join(super::SOUND), |f| f.write_all(&bytes))?;
             }
         }
         for (i, file) in FILES.iter().enumerate() {
@@ -320,7 +366,7 @@ fn apply_restore(
             }
             if updates[i].is_some() {
                 write_atomic(&dir.join(format!("pending-{i}")), |_| Ok(()))?;
-                move_into_place(&live, &dir.join(format!("next-{i}"))).map_err(io_error)?;
+                replace_target(&live, &dir.join(format!("next-{i}")))?;
             }
         }
         write_atomic(&dir.join("committed"), |_| Ok(()))
@@ -330,7 +376,7 @@ fn apply_restore(
             let _ = clean(&dir);
             Ok(current_zip)
         }
-        Err(error) => match recover(data) {
+        Err(error) => match recover_unlocked(data) {
             Ok(()) => Err(error),
             Err(rollback) => Err(crate::localization::message(
                 "backup.recovery_pending",

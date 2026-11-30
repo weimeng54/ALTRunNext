@@ -68,15 +68,12 @@ pub(crate) fn run() -> Result<(), String> {
     theme::publish(&preferences);
     theme::install(&preferences);
     let seed_defaults = !data_path.try_exists().map_err(|error| error.to_string())?
-        && (explicit_data.is_none() || installed.is_some());
+        && explicit_data.is_none();
     let entries = if seed_defaults {
         if let Some(directory) = data_path.parent() {
             std::fs::create_dir_all(directory).map_err(|error| error.to_string())?;
         }
-        let mut entries = parse_entries(include_str!("../../assets/shortcuts.tsv"))?;
-        for entry in &mut entries {
-            entry.name = crate::localization::tr(&entry.name);
-        }
+        let entries = altrun_probe::installed_profile::default_entries()?;
         altrun_probe::library::Snapshot::new(data_path.clone(), entries.clone())?.save(&entries)?;
         entries
     } else {

@@ -24,6 +24,8 @@ impl Snapshot {
         })
     }
     pub fn open(path: &Path) -> Result<Self, String> {
+        #[cfg(windows)]
+        let _guard = crate::installed_profile::lock(path)?;
         let bytes = std::fs::read(path).map_err(|e| {
             crate::localization::message(
                 "ui.could_not_read_shortcuts_error",
@@ -43,6 +45,8 @@ impl Snapshot {
     }
     pub fn save(&mut self, entries: &[Entry]) -> Result<(), String> {
         let content = serialize(entries)?;
+        #[cfg(windows)]
+        let installed = crate::installed_profile::lock(&self.path)?;
         let current = match std::fs::read(&self.path) {
             Ok(b) => Some(b),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
@@ -50,6 +54,17 @@ impl Snapshot {
         };
         if current != self.original {
             return Err("ui.the_data_file_changed_outside_altrunnext_keep".into());
+        }
+        #[cfg(windows)]
+        if let Some(guard) = installed {
+            guard.replace(
+                &self.path,
+                current.as_deref().unwrap_or_default(),
+                content.as_bytes(),
+            )?;
+            self.original = Some(content.into_bytes());
+            self.entries = entries.to_vec();
+            return Ok(());
         }
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let stage = self.path.with_extension(format!(
