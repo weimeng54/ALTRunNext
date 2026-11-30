@@ -101,6 +101,7 @@ def check_profile_permissions(directory):
                     Start-Sleep -Milliseconds 100
                 }
                 if (![IO.File]::Exists($file)) { exit 8 }
+                if ($private -notin [IO.Directory]::GetDirectories((Join-Path $root 'data'))) { exit 9 }
                 $temporary = Join-Path $private 'permissions-test.tmp'
                 [IO.File]::WriteAllText($temporary, 'probe')
                 [IO.File]::Delete($temporary)
@@ -119,7 +120,7 @@ def check_profile_permissions(directory):
         (other / "permissions-test.txt").unlink(missing_ok=True)
         other.rmdir()
     require(result.returncode == 0 and (directory / "data").is_dir(),
-            "A standard token can write its profile while the executable and other profiles stay protected")
+            "A standard token can browse to and write its profile while the executable and other profiles stay protected")
 
 
 def verify_upgrade_rollback(setup, installed):

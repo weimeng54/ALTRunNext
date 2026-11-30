@@ -63,9 +63,9 @@ function Initialize-DataDirectory {
     if ([IO.File]::Exists($dataMarker)) { return }
     if ([IO.Directory]::Exists($dataDir)) { throw 'The installation data folder is not managed by ALTRunNext' }
     $acl = [Security.AccessControl.DirectorySecurity]::new()
-    # Accounts can create a private subdirectory. Only administrators and SYSTEM
-    # can add files here or remove another account's directory.
-    $acl.SetSecurityDescriptorSddlForm('O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;0x1200a4;;;AU)')
+    # Accounts can browse this folder and create a private subdirectory.
+    # Read and create permissions on this folder do not inherit to profiles.
+    $acl.SetSecurityDescriptorSddlForm('O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;0x1200ad;;;AU)')
     $null = [IO.Directory]::CreateDirectory($dataDir, $acl)
     $source = Join-Path $PSScriptRoot 'ALTRunNext.data'
     [IO.File]::WriteAllText($source, 'ALTRunNext installation data')
