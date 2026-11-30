@@ -123,14 +123,22 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
                 let paper =
                     msg == WM_CTLCOLOREDIT || (msg == WM_CTLCOLORLISTBOX && l as HWND != s.tabs);
                 unsafe {
+                    let disabled = IsWindowEnabled(l as HWND) == 0
+                        || (msg == WM_CTLCOLORSTATIC
+                            && s.fields.iter().any(|field| {
+                                field.label == l as HWND
+                                    && !field.value.is_null()
+                                    && IsWindowEnabled(field.value) == 0
+                            }));
                     SetTextColor(
                         w as HDC,
                         if control_id == EMAIL_LINK {
                             theme::accent()
+                        } else if disabled {
+                            theme::disabled_text()
                         } else if l as HWND == s.status
                             || filename
                             || control_id == ABOUT_SECONDARY
-                            || IsWindowEnabled(l as HWND) == 0
                         {
                             theme::muted()
                         } else {

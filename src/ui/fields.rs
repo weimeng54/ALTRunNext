@@ -9,7 +9,7 @@ use windows_sys::Win32::{
     Graphics::Gdi::*,
     UI::{
         Controls::*,
-        Input::KeyboardAndMouse::{GetCapture, GetFocus},
+        Input::KeyboardAndMouse::{GetCapture, GetFocus, IsWindowEnabled},
         Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass},
         WindowsAndMessaging::*,
     },
@@ -185,7 +185,9 @@ unsafe extern "system" fn plain_edit_proc(
     }
     match msg {
         WM_ERASEBKGND if unsafe { GetCapture() } == hwnd => 1,
-        WM_PAINT if w == 0 && unsafe { GetCapture() } == hwnd => paint_edit(hwnd, |_| {}),
+        WM_PAINT if w == 0 && unsafe { GetCapture() } == hwnd => {
+            paint_edit(hwnd, |dc| print_edit_client(hwnd, dc))
+        }
         _ => unsafe { DefSubclassProc(hwnd, msg, w, l) },
     }
 }
@@ -210,14 +212,15 @@ fn deferred_edit_drag(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> Option<LRES
     }
 }
 
-fn paint_edit(hwnd: HWND, overlay: impl FnOnce(HDC)) -> LRESULT {
+fn print_edit_client(hwnd: HWND, dc: HDC) {
+    unsafe { DefSubclassProc(hwnd, WM_PRINTCLIENT, dc as WPARAM, PRF_CLIENT as LPARAM) };
+}
+
+fn paint_edit(hwnd: HWND, draw: impl FnOnce(HDC)) -> LRESULT {
     unsafe {
         let mut paint = PAINTSTRUCT::default();
         let dc = BeginPaint(hwnd, &mut paint);
-        buffered(dc, paint.rcPaint, |target| {
-            DefSubclassProc(hwnd, WM_PRINTCLIENT, target as WPARAM, PRF_CLIENT as LPARAM);
-            overlay(target);
-        });
+        buffered(dc, paint.rcPaint, draw);
         EndPaint(hwnd, &paint);
     }
     0
@@ -240,8 +243,7 @@ unsafe fn search_inset(hwnd: HWND, height: i32, dpi: i32) -> i32 {
     }
 }
 
-// Both direct and composed paints render the frame in window coordinates.
-fn draw_edit_frame(hwnd: HWND, dc: HDC, style: EditStyle, buffer_screen: bool) {
+fn edit_rects(hwnd: HWND) -> (RECT, RECT) {
     unsafe {
         let mut rect = RECT::default();
         let mut client = RECT::default();
@@ -250,6 +252,14 @@ fn draw_edit_frame(hwnd: HWND, dc: HDC, style: EditStyle, buffer_screen: bool) {
         MapWindowPoints(hwnd, null_mut(), (&raw mut client).cast::<POINT>(), 2);
         OffsetRect(&mut client, -rect.left, -rect.top);
         OffsetRect(&mut rect, -rect.left, -rect.top);
+        (rect, client)
+    }
+}
+
+// Both direct and composed paints render the frame in window coordinates.
+fn draw_edit_frame(hwnd: HWND, dc: HDC, style: EditStyle, buffer_screen: bool) {
+    unsafe {
+        let (rect, client) = edit_rects(hwnd);
         let saved = SaveDC(dc);
         if saved == 0 {
             return;
@@ -280,6 +290,15 @@ fn draw_edit_frame(hwnd: HWND, dc: HDC, style: EditStyle, buffer_screen: bool) {
     }
 }
 
+fn draw_disabled_number(hwnd: HWND, dc: HDC, bounds: RECT) {
+    unsafe {
+        let old = SelectObject(dc, SendMessageW(hwnd, WM_GETFONT, 0, 0) as HFONT);
+        fill(dc, &bounds, theme::paper());
+        line_text(dc, bounds, &window_text(hwnd), theme::disabled_text(), 0);
+        SelectObject(dc, old);
+    }
+}
+
 unsafe extern "system" fn edit_proc(
     hwnd: HWND,
     msg: u32,
@@ -306,7 +325,8 @@ unsafe extern "system" fn edit_proc(
     let inset_y = scaled(7, dpi);
     let inset_right = if number { scaled(27, dpi) } else { inset_x };
     unsafe {
-        if number {
+        let disabled_number = number && IsWindowEnabled(hwnd) == 0;
+        if number && !disabled_number {
             let delta = if msg == WM_KEYDOWN && matches!(w as u16, 0x26 | 0x28) {
                 Some(if w as u16 == 0x26 { 1 } else { -1 })
             } else if matches!(msg, WM_NCHITTEST | WM_NCLBUTTONDOWN | WM_NCLBUTTONDBLCLK) {
@@ -376,6 +396,33 @@ unsafe extern "system" fn edit_proc(
             }
             return 0;
         }
+        if disabled_number {
+            // The native disabled EDIT paint differs between the child window
+            // and the form's composition. Use the same themed text for both.
+            let draw_client = |dc| {
+                let mut bounds = RECT::default();
+                GetClientRect(hwnd, &mut bounds);
+                draw_disabled_number(hwnd, dc, bounds);
+            };
+            match msg {
+                WM_PAINT if w == 0 => return paint_edit(hwnd, draw_client),
+                WM_PRINTCLIENT | WM_PAINT if w != 0 => {
+                    draw_client(w as HDC);
+                    return 0;
+                }
+                WM_PRINT if w != 0 => {
+                    let dc = w as HDC;
+                    if l & PRF_NONCLIENT as LPARAM != 0 {
+                        draw_edit_frame(hwnd, dc, *style, false);
+                    }
+                    if l & PRF_CLIENT as LPARAM != 0 {
+                        draw_disabled_number(hwnd, dc, edit_rects(hwnd).1);
+                    }
+                    return 0;
+                }
+                _ => {}
+            }
+        }
         if msg == WM_PRINT && w != 0 && l & PRF_NONCLIENT as LPARAM != 0 {
             let result = DefSubclassProc(hwnd, msg, w, l);
             draw_edit_frame(hwnd, w as HDC, *style, false);
@@ -403,7 +450,10 @@ unsafe extern "system" fn edit_proc(
             return 1;
         }
         if msg == WM_PAINT && w == 0 {
-            return paint_edit(hwnd, draw_cue);
+            return paint_edit(hwnd, |dc| {
+                print_edit_client(hwnd, dc);
+                draw_cue(dc);
+            });
         }
         if let Some(result) = deferred_edit_drag(hwnd, msg, w, l) {
             return result;

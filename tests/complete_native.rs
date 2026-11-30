@@ -512,6 +512,24 @@ fn complete_native_settings_history_matching_and_instance_regression() {
         assert_eq!(SendMessageW(auto_hide, BM_GETCHECK, 0, 0), 0);
         assert_eq!(text(hide_delay), "3");
         assert_eq!(IsWindowEnabled(hide_delay), 0);
+        let disabled = native_snapshot::capture(hide_delay, Some(PW_RENDERFULLCONTENT));
+        let colour = |x, y| {
+            let index = ((y * disabled.width + x) * 4) as usize;
+            &disabled.bgra[index..index + 3]
+        };
+        let middle = disabled.width / 2;
+        let paper = colour(middle, disabled.height / 2);
+        let inset = disabled.height / 7;
+        assert!(
+            (inset..disabled.height - inset).all(|y| colour(middle, y) == paper),
+            "a line crosses the disabled number field"
+        );
+        assert!(
+            (inset..disabled.height - inset).any(|y| {
+                (inset..middle).any(|x| colour(x, y) != paper)
+            }),
+            "the disabled number should remain visible"
+        );
         SendMessageW(auto_hide, BM_CLICK, 0, 0);
         assert_ne!(IsWindowEnabled(hide_delay), 0);
         wait(|| saved("AutoHide=1"));

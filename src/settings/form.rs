@@ -147,10 +147,10 @@ pub(super) fn sync_sound_picker(enabled: bool) {
 }
 
 fn sync_auto_hide(enabled: bool) {
-    let delay = field("HideDelay");
     unsafe {
-        EnableWindow(delay.label, i32::from(enabled));
+        let delay = field("HideDelay");
         EnableWindow(delay.value, i32::from(enabled));
+        InvalidateRect(delay.label, std::ptr::null(), 1);
     }
 }
 
