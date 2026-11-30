@@ -524,10 +524,9 @@ fn complete_native_settings_history_matching_and_instance_regression() {
             (inset..disabled.height - inset).all(|y| colour(middle, y) == paper),
             "a line crosses the disabled number field"
         );
+        let mut text_band = disabled.height / 4..disabled.height * 3 / 4;
         assert!(
-            (inset..disabled.height - inset).any(|y| {
-                (inset..middle).any(|x| colour(x, y) != paper)
-            }),
+            text_band.any(|y| (inset..middle).any(|x| colour(x, y) != paper)),
             "the disabled number should remain visible"
         );
         SendMessageW(auto_hide, BM_CLICK, 0, 0);

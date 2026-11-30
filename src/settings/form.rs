@@ -150,7 +150,11 @@ fn sync_auto_hide(enabled: bool) {
     unsafe {
         let delay = field("HideDelay");
         EnableWindow(delay.value, i32::from(enabled));
-        InvalidateRect(delay.label, std::ptr::null(), 1);
+        let parent = GetParent(delay.label);
+        let mut bounds = RECT::default();
+        GetWindowRect(delay.label, &mut bounds);
+        MapWindowPoints(null_mut(), parent, (&raw mut bounds).cast::<POINT>(), 2);
+        InvalidateRect(parent, &bounds, 0);
     }
 }
 
