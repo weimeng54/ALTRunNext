@@ -194,23 +194,34 @@ def check_post_install_launch(directory, expected):
 
 
 def silent_current_user_as_limited_user(setup):
-    command = """
+    report = setup.with_name("limited-user-install.txt")
+    command = r"""
         $ErrorActionPreference = 'Stop'
         . ./installer/user-session.ps1
         $path = $env:TEST_EXE.Replace("'", "''")
+        $report = $env:TEST_REPORT.Replace("'", "''")
         $worker = @'
             param([int]$ignored)
             $user = [Security.Principal.WindowsIdentity]::GetCurrent()
             $principal = [Security.Principal.WindowsPrincipal]::new($user)
             if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { exit 61 }
             $installer = Start-Process -FilePath '__EXE__' -ArgumentList '/S' -PassThru -Wait
+            $key = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\ALTRunNext_is1'
+            $current = Get-ItemPropertyValue -LiteralPath "HKCU:\$key" -Name InstallLocation -ErrorAction SilentlyContinue
+            $machine = Get-ItemPropertyValue -LiteralPath "HKLM:\$key" -Name InstallLocation -ErrorAction SilentlyContinue
+            $profile = [Environment]::GetFolderPath('LocalApplicationData')
+            "SID=$($user.User.Value) Exit=$($installer.ExitCode) LocalAppData=$profile HKCU=$current HKLM=$machine" |
+                Set-Content -LiteralPath '__REPORT__'
             exit $installer.ExitCode
 '@
-        $operation = [scriptblock]::Create($worker.Replace('__EXE__', $path))
+        $operation = [scriptblock]::Create($worker.Replace('__EXE__', $path).Replace('__REPORT__', $report))
+        Write-Output "Controller SID=$([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)"
         exit (Invoke-DesktopUser $operation 0)
     """
     result = subprocess.run(["pwsh", "-NoProfile", "-Command", command],
-                            env={**os.environ, "TEST_EXE": str(setup)})
+                            env={**os.environ, "TEST_EXE": str(setup), "TEST_REPORT": str(report)})
+    if report.exists():
+        print(report.read_text(encoding="ascii").strip(), flush=True)
     require(result.returncode == 0, f"Current-user silent install under a limited token (exit {result.returncode})")
 
 
