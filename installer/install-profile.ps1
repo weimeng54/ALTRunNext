@@ -3,11 +3,10 @@
 
 # Executed with the desktop user's token, only on a first install.
 function Set-InstalledIntegrations {
-    param([int]$Options, [string]$Directory)
+    param([int]$Options)
     $ErrorActionPreference = 'Stop'
     $arp = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\ALTRunNext_is1'
-    if (!$Directory) { $Directory = Get-ItemPropertyValue -LiteralPath $arp -Name InstallLocation }
-    $app = Join-Path $Directory 'ALTRunNext.exe'
+    $app = Join-Path (Get-ItemPropertyValue -LiteralPath $arp -Name InstallLocation) 'ALTRunNext.exe'
     function Test-PortableTarget([string]$target) {
         if ($target -eq $app -or ![IO.Path]::IsPathRooted($target)) { return $false }
         if ([IO.Path]::GetFileName($target) -notin 'ALTRunNext.exe','ALTRunModern.exe') {

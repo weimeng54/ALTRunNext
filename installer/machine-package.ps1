@@ -3,7 +3,6 @@
 
 param(
     [ValidateSet('Install','Remove','Open')][string]$Mode,
-    [ValidateSet('AllUsers','CurrentUser')][string]$Scope,
     [Parameter(Mandatory)][string]$Directory,
     [Parameter(Mandatory)][string]$Version,
     [ValidateSet(0,1)][int]$Purge = 0,
@@ -12,17 +11,13 @@ param(
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'user-session.ps1')
 $install = $Mode -eq 'Install'
-$allUsers = $Scope -eq 'AllUsers'
 $dir = [IO.Path]::GetFullPath($Directory).TrimEnd('\')
-$registration = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\ALTRunNext_is1'
-$arp = if ($allUsers) { "HKLM:\$registration" } else { "HKCU:\$registration" }
+$arp = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\ALTRunNext_is1'
 $exe = Join-Path $dir 'ALTRunNext.exe'
 $marker = Join-Path $dir 'ALTRunNext.installed'
 $uninstaller = Join-Path $dir 'Uninstall.exe'
-$programs = if ($allUsers) { 'CommonPrograms' } else { 'Programs' }
-$desktop = if ($allUsers) { 'CommonDesktopDirectory' } else { 'DesktopDirectory' }
-$startLink = Join-Path ([Environment]::GetFolderPath($programs)) 'ALTRunNext.lnk'
-$desktopLink = Join-Path ([Environment]::GetFolderPath($desktop)) 'ALTRunNext.lnk'
+$startLink = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'ALTRunNext.lnk'
+$desktopLink = Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) 'ALTRunNext.lnk'
 $payload = Join-Path $PSScriptRoot 'payload'
 $changes = [Collections.Generic.List[object]]::new()
 $transaction = [Guid]::NewGuid().ToString('N')
@@ -89,12 +84,8 @@ function Open-InstalledApp {
 }
 
 if ($Mode -eq 'Open') {
-    if ($allUsers) {
-        $result = Invoke-DesktopUser ${function:Open-InstalledApp} 0
-        if ($result -ne 0) { throw "Could not open ALTRunNext as the desktop user: $result" }
-    } else {
-        Start-Process -FilePath $exe -ArgumentList '--show'
-    }
+    $result = Invoke-DesktopUser ${function:Open-InstalledApp} 0
+    if ($result -ne 0) { throw "Could not open ALTRunNext as the desktop user: $result" }
     exit 0
 }
 
@@ -104,7 +95,6 @@ catch [Threading.AbandonedMutexException] { $locked = $true }
 if (!$locked) { $mutex.Dispose(); exit 2 }
 try {
     $registered = Get-ItemProperty -LiteralPath $arp -ErrorAction SilentlyContinue
-    if (!$allUsers -and !$registered -and (Test-Path -LiteralPath "HKLM:\$registration")) { exit 3 }
     if ($dir.Length -le 3 -or ![IO.Path]::IsPathRooted($dir)) { exit 3 }
     Assert-PlainPath $dir
     if ($registered) {
@@ -114,8 +104,11 @@ try {
         exit 3
     }
     $probe = Join-Path $PSScriptRoot 'RunningApps.exe'
-    if ($install) { & $probe $exe }
-    else { & $probe '--check-target' $exe }
+    if ($install) {
+        & $probe $exe
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    }
+    & $probe '--check-target' $exe
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
     $files = @(Get-Content -LiteralPath (Join-Path $PSScriptRoot 'files.txt')) + @('ALTRunNext.installed','Uninstall.exe')
     $languageDir = Join-Path $dir 'languages'
@@ -140,32 +133,19 @@ try {
                 QuietUninstallString=('"'+$uninstaller+'" /S'); URLInfoAbout='https://github.com/weimeng54/ALTRunNext'
                 NoRepair=1; NoModify=1
             }
-            if (!$registered) {
-                $hive = if ($allUsers) { [Microsoft.Win32.Registry]::LocalMachine } else { [Microsoft.Win32.Registry]::CurrentUser }
-                $hive.CreateSubKey($registration).Dispose()
-            }
+            if (!$registered) { $null = New-Item -Path $arp }
             foreach ($name in $values.Keys) { Set-ItemProperty -LiteralPath $arp -Name $name -Value $values[$name] }
             if (!$registered) {
                 $integrations = ($Options -shr 2) -band 3
                 . (Join-Path $PSScriptRoot 'install-profile.ps1')
-                if ($allUsers) {
-                    $result = Invoke-DesktopUser ${function:Set-InstalledIntegrations} $integrations
-                    if ($result -ne 0) { throw "Could not configure Windows integrations: $result" }
-                } else {
-                    Set-InstalledIntegrations $integrations $dir
-                }
+                $result = Invoke-DesktopUser ${function:Set-InstalledIntegrations} $integrations
+                if ($result -ne 0) { throw "Could not configure Windows integrations: $result" }
             }
         } else {
             foreach ($file in $files) { Update-File (Join-Path $dir $file) }
             Update-Shortcut $startLink $false
             Update-Shortcut $desktopLink $false
-            . (Join-Path $PSScriptRoot 'uninstall-profile.ps1')
-            if ($allUsers) {
-                $result = Invoke-DesktopUser ${function:Remove-Profile} $Purge
-                if ($result -ne 0) { throw "Profile cleanup failed: $result" }
-            } else {
-                Remove-Profile $Purge $dir
-            }
+            & (Join-Path $PSScriptRoot 'uninstall-profile.ps1') -PurgeProfile ([bool]$Purge)
             Remove-Item -LiteralPath $arp
         }
     } catch {

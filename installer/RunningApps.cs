@@ -62,7 +62,7 @@ internal static class RunningApps {
 
         int session;
         using (var self = Process.GetCurrentProcess()) session = self.SessionId;
-        SecurityIdentifier owner = null;
+        var owner = DesktopUser(session);
         var paths = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (int pid in candidates) {
             using (var process = OpenProcess(0x1000, false, pid)) { // PROCESS_QUERY_LIMITED_INFORMATION
@@ -75,10 +75,8 @@ internal static class RunningApps {
                     SafeAccessTokenHandle token;
                     if (!OpenProcessToken(process, 8, out token)) continue; // TOKEN_QUERY
                     using (token)
-                    using (var identity = new WindowsIdentity(token.DangerousGetHandle())) {
-                        if (owner == null) owner = DesktopUser(session);
+                    using (var identity = new WindowsIdentity(token.DangerousGetHandle()))
                         if (!owner.Equals(identity.User)) continue;
-                    }
                     if (!windows.Contains(pid)) {
                         if (!File.Exists(path)) continue;
                         var product = FileVersionInfo.GetVersionInfo(path).ProductName;
@@ -89,13 +87,13 @@ internal static class RunningApps {
             }
         }
         // Includes locks from another session or a process we could not inspect.
-        if (IsLocked(target)) paths.Add(target);
+        if (IsLocked(target, FileAccess.Read)) paths.Add(target);
         return paths;
     }
 
-    private static bool IsLocked(string target) {
+    private static bool IsLocked(string target, FileAccess access) {
         try {
-            using (File.Open(target, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) {}
+            using (File.Open(target, FileMode.Open, access, FileShare.None)) {}
             return false;
         } catch (FileNotFoundException) {
             return false;
@@ -108,27 +106,9 @@ internal static class RunningApps {
         }
     }
 
-    private static int Elevate(string executable, string arguments) {
-        try {
-            var start = new ProcessStartInfo(executable, arguments) {
-                UseShellExecute = true,
-                Verb = "runas"
-            };
-            using (var process = Process.Start(start)) {
-                process.WaitForExit();
-                return process.ExitCode;
-            }
-        } catch (Win32Exception e) {
-            if (e.NativeErrorCode == 1223) return 1223; // UAC cancelled
-            throw;
-        }
-    }
-
-    [STAThread]
     private static int Main(string[] args) {
         try {
-            if (args[0] == "--elevate") return Elevate(args[1], args[2]);
-            if (args[0] == "--check-target") return IsLocked(args[1]) ? Busy : 0;
+            if (args[0] == "--check-target") return IsLocked(args[1], FileAccess.ReadWrite) ? Busy : 0;
             var paths = new List<string>(Blockers(Path.GetFullPath(args[0])));
             if (args.Length == 2 && paths.Count > 0) {
                 string list = String.Join(Environment.NewLine, paths);

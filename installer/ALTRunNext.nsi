@@ -3,7 +3,7 @@
 
 Unicode true
 ManifestDPIAware true
-RequestExecutionLevel user
+RequestExecutionLevel admin
 SetCompressor /SOLID lzma
 !include MUI2.nsh
 !include nsDialogs.nsh
@@ -28,7 +28,6 @@ VIAddVersionKey /LANG=1033 "LegalCopyright" "Copyright (c) 2026 ALTRunNext contr
 !define MUI_HEADERIMAGE_RIGHT
 !define MUI_HEADERIMAGE_BITMAP "${GENERATED}\header.bmp"
 !define MUI_HEADERIMAGE_UNBITMAP "${GENERATED}\header.bmp"
-Page custom ScopePage ReadScope
 !insertmacro MUI_PAGE_DIRECTORY
 Page custom OptionsPage ReadOptions
 Page custom RunningPage
@@ -58,14 +57,19 @@ LangString Failed ${LANG_SIMPCHINESE} "操作未能完成。"
 Var Purge
 Var Check
 !include "install-options.nsh"
-!include "install-scope.nsh"
 !include "running-apps.nsh"
 Function .onInit
     InitPluginsDir
     SetOutPath "${PACKAGE_WORK}"
     File "${GENERATED}\RunningApps.exe"
     StrCpy $Options 28
-    Call InitScope
+    ReadRegStr $PreviousInstall HKLM64 "${ARP}" "InstallLocation"
+    ${If} $INSTDIR == ""
+        StrCpy $INSTDIR $PreviousInstall
+        ${If} $INSTDIR == ""
+            StrCpy $INSTDIR "$PROGRAMFILES64\ALTRunNext"
+        ${EndIf}
+    ${EndIf}
 FunctionEnd
 Function un.ProfilePage
     !insertmacro MUI_HEADER_TEXT "$(ProfileTitle)" "$(ProfileText)"
@@ -116,7 +120,6 @@ Function un.onInit
         IfErrors +2
         StrCpy $Purge 1
     ${EndIf}
-    Call un.InitScope
     Call un.CheckTarget
 FunctionEnd
 
@@ -128,7 +131,7 @@ FunctionEnd
     !if "${Mode}" == "Install"
     apply_${Mode}:
     !endif
-    nsExec::ExecToStack '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "${PACKAGE_WORK}\machine-package.ps1" -Mode ${Mode} -Scope $InstallScope -Directory "$INSTDIR\." -Version "${VERSION}" -Purge $Purge -Options $Options'
+    nsExec::ExecToStack '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "${PACKAGE_WORK}\machine-package.ps1" -Mode ${Mode} -Directory "$INSTDIR\." -Version "${VERSION}" -Purge $Purge -Options $Options'
     Pop $0
     Pop $1
     ${If} $0 != 0
@@ -161,7 +164,7 @@ Function .onInstSuccess
     IntOp $0 $Options & 16
     ${If} $0 != 0
     ${AndIfNot} ${Silent}
-        nsExec::ExecToStack '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "${PACKAGE_WORK}\machine-package.ps1" -Mode Open -Scope $InstallScope -Directory "$INSTDIR\." -Version "${VERSION}"'
+        nsExec::ExecToStack '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "${PACKAGE_WORK}\machine-package.ps1" -Mode Open -Directory "$INSTDIR\." -Version "${VERSION}"'
         Pop $0
         Pop $1
         ${If} $0 != 0

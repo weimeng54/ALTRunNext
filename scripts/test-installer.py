@@ -25,11 +25,10 @@ def require(condition, message):
     print(message, flush=True)
 
 
-def registration(current_user=False):
+def registration():
     key = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\ALTRunNext_is1"
-    hive = winreg.HKEY_CURRENT_USER if current_user else winreg.HKEY_LOCAL_MACHINE
     try:
-        with winreg.OpenKey(hive, key, 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as handle:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, key, 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as handle:
             return {field: winreg.QueryValueEx(handle, field)[0] for field in
                     ("InstallLocation", "DisplayName", "DisplayVersion", "UninstallString")}
     except FileNotFoundError:
@@ -127,11 +126,11 @@ def launch(directory, while_running=None, arguments=()):
             while_running(window)
 
 
-def shell_state(directory, profile, current_user=False):
+def shell_state(directory, profile):
     command = """
         $shell = New-Object -ComObject WScript.Shell
         $result = @{}
-        foreach ($folder in 'CommonPrograms','CommonDesktopDirectory','Programs','DesktopDirectory','SendTo') {
+        foreach ($folder in 'CommonPrograms','CommonDesktopDirectory','SendTo') {
             $path = Join-Path ([Environment]::GetFolderPath($folder)) 'ALTRunNext.lnk'
             $result[$folder] = if (Test-Path -LiteralPath $path) {
                 $link = $shell.CreateShortcut($path)
@@ -146,9 +145,7 @@ def shell_state(directory, profile, current_user=False):
     run_value = f'"{exe}" --enable-launch --data "{data}"'
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, run_key) as key:
         runs = [winreg.EnumValue(key, i)[1] for i in range(winreg.QueryInfoKey(key)[1])]
-    programs = "Programs" if current_user else "CommonPrograms"
-    desktop = "DesktopDirectory" if current_user else "CommonDesktopDirectory"
-    return (state[programs] == [exe, "--show"], state[desktop] == [exe, "--show"],
+    return (state["CommonPrograms"] == [exe, "--show"], state["CommonDesktopDirectory"] == [exe, "--show"],
             run_value in runs, state["SendTo"] == [exe, run_value.split('" ', 1)[1] + " --add"])
 
 
@@ -193,116 +190,6 @@ def check_post_install_launch(directory, expected):
     require(result.returncode == (10 if expected else 0), f"Post-install launch matched selection ({expected})")
 
 
-def verify_standard_user(setup):
-    command = r"""
-        $ErrorActionPreference = 'Stop'
-        $id = [Guid]::NewGuid().ToString('N').Substring(0, 12)
-        $account = "ALTRun-$id"
-        $work = Join-Path $env:PUBLIC "ALTRunNext-$id"
-        $null = New-Item -ItemType Directory -Path $work
-        $testSetup = Join-Path $work 'TestSetup.exe'
-        $testScript = Join-Path $work 'Verify.ps1'
-        $output = Join-Path $work 'output.txt'
-        $errors = Join-Path $work 'errors.txt'
-        $user = $null
-        try {
-            Copy-Item -LiteralPath $env:TEST_EXE -Destination $testSetup
-            Add-Type -Name UserProfile -Namespace SmokeTest -MemberDefinition @'
-                [DllImport("userenv.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
-                public static extern int CreateProfile(string sid, string user, System.Text.StringBuilder path, uint size);
-'@
-            @'
-$ErrorActionPreference = 'Stop'
-$identity = [Security.Principal.WindowsIdentity]::GetCurrent()
-$principal = [Security.Principal.WindowsPrincipal]::new($identity)
-if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { exit 61 }
-# Credentialed logon loads the profile without starting Explorer. Initialize
-# the known folders that a first desktop logon normally creates.
-foreach ($folder in 'LocalApplicationData','Programs','DesktopDirectory','SendTo') {
-    $folderPath = [Environment]::GetFolderPath($folder, 'Create')
-    if (!$folderPath) { throw "Could not initialize the standard user's $folder folder" }
-}
-$null = New-Item -ItemType Directory -Force -Path $env:TEMP
-$location = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Programs\ALTRunNext'
-$key = 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\ALTRunNext_is1'
-Write-Output "Standard-user install location: $location"
-$setup = Start-Process -FilePath "$PSScriptRoot\TestSetup.exe" -ArgumentList '/S' -WindowStyle Hidden -PassThru -Wait
-if ($setup.ExitCode) { throw "Setup exited $($setup.ExitCode)" }
-if ((Get-ItemPropertyValue -LiteralPath $key -Name InstallLocation) -ne $location) { exit 62 }
-if (!(Test-Path -LiteralPath "$location\ALTRunNext.exe")) { exit 63 }
-$uninstall = Start-Process -FilePath "$location\Uninstall.exe" -ArgumentList '/S' -WindowStyle Hidden -PassThru -Wait
-if ($uninstall.ExitCode -or (Test-Path -LiteralPath $key) -or (Test-Path -LiteralPath $location)) { exit 64 }
-'@ | Set-Content -LiteralPath $testScript -Encoding ascii
-            $password = ConvertTo-SecureString ($id + '!Aa9' + [Guid]::NewGuid()) -AsPlainText -Force
-            $user = New-LocalUser -Name $account -Password $password
-            Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $user
-            $profilePath = [Text.StringBuilder]::new(1024)
-            $result = [SmokeTest.UserProfile]::CreateProfile($user.SID.Value, $account, $profilePath, $profilePath.Capacity)
-            if ($result -ne 0) { throw "Could not create the synthetic Windows profile: $result" }
-            # Start-Process with alternate credentials still inherits the caller's environment.
-            $local = Join-Path $profilePath.ToString() 'AppData\Local'
-            $temporary = Join-Path $local 'Temp'
-            $environment = @{
-                USERPROFILE=$profilePath.ToString()
-                LOCALAPPDATA=$local
-                APPDATA=(Join-Path $profilePath.ToString() 'AppData\Roaming')
-                TEMP=$temporary
-                TMP=$temporary
-            }
-            $credential = [PSCredential]::new(".\$account", $password)
-            $arguments = '-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -WindowStyle Hidden -File "' + $testScript + '"'
-            $test = Start-Process -FilePath "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList $arguments -Credential $credential -LoadUserProfile -Environment $environment -WorkingDirectory $work -RedirectStandardOutput $output -RedirectStandardError $errors -PassThru -Wait
-            Get-Content -LiteralPath $output,$errors
-            exit $test.ExitCode
-        } finally {
-            if ($user) { Remove-LocalUser -SID $user.SID }
-            Remove-Item -LiteralPath $testSetup,$testScript,$output,$errors -ErrorAction SilentlyContinue
-            [IO.Directory]::Delete($work)
-        }
-    """
-    result = subprocess.run(["pwsh", "-NoProfile", "-Command", command],
-                            env={**os.environ, "TEST_EXE": str(setup)})
-    require(result.returncode == 0, f"Standard user installed and uninstalled without elevation (exit {result.returncode})")
-
-
-def verify_current_user_scope(setup, profile, payload):
-    directory = Path(os.environ["LOCALAPPDATA"]) / "Programs" / "ALTRunNext"
-    exercise_wizard(setup, current_user=True, choices=(True, True, True, True, False))
-    entry = registration(current_user=True)
-    require(entry and Path(entry["InstallLocation"]) == directory and not registration(),
-            "The default wizard installed in LocalAppData with only an HKCU registration")
-    require(shell_state(directory, profile, current_user=True) == (True,) * 4
-            and shell_state(directory, profile)[:2] == (False, False),
-            "Current-user installation only created personal shortcuts and integrations")
-    actual = hashes(directory)
-    require(all(actual.get(name) == digest for name, digest in payload.items()),
-            "The current-user installation matches the portable payload")
-    uninstall = directory / "Uninstall.exe"
-    with running_launcher(directory) as window:
-        before = hashes(directory)
-        exercise_wizard(uninstall, uninstall=True, busy_uninstall=True)
-        # Observe the worker's exit code directly. The NSIS stub detaches it
-        # when run via the Windows Installed apps entry.
-        install(uninstall, "busy-current-user-uninstall", f"_?={directory}", expected_code=32)
-        require(ctypes.windll.user32.IsWindow(window) and hashes(directory) == before
-                and registration(current_user=True) == entry,
-                "Uninstall occupancy left the app, files and registration intact")
-    before_profile = hashes(profile)
-    install(setup, "current-user-upgrade")
-    require(registration(current_user=True) == entry and hashes(profile) == before_profile,
-            "Upgrade reused the current-user scope and preserved its profile")
-    install(uninstall, "current-user-keep")
-    require(not registration(current_user=True) and not directory.exists()
-            and hashes(profile) == before_profile and shell_state(directory, profile, current_user=True) == (False,) * 4,
-            "Current-user uninstall removed personal integrations and kept the profile")
-    install(setup, "fresh-current-user-silent")
-    require(registration(current_user=True) and not registration(),
-            "A fresh silent install defaulted to current user")
-    install(uninstall, "current-user-purge", "/PURGEUSERDATA")
-    require(not registration(current_user=True) and not profile.exists(),
-            "Opt-in current-user uninstall removed the synthetic profile")
-
-
 if __name__ == "__main__":
     require(os.getenv("GITHUB_ACTIONS") == "true" and os.getenv("RUNNER_ENVIRONMENT") == "github-hosted",
             "Running on a disposable hosted runner")
@@ -324,7 +211,6 @@ if __name__ == "__main__":
     old_setup = work / "Previous.exe"
     subprocess.run(["pwsh", "-NoProfile", "-File", "scripts/build-installer.ps1",
                     "-Payload", old, "-Version", "0.0.1", "-Output", old_setup], check=True)
-    verify_current_user_scope(setup, profile, payload)
     portable_data = portable / "shortcuts.tsv"
     portable_data.write_bytes(b"portable\tPortable test\tnotepad.exe\t0\n")
     portable_settings = portable / "shortcuts.settings.ini"
@@ -347,14 +233,14 @@ if __name__ == "__main__":
         winreg.SetValueEx(key, unrelated_run, 0, winreg.REG_SZ, "notepad.exe")
     alternate = portable_link.with_name("ALTRunNext (installed).lnk")
     alternate.write_bytes(old_link)  # Block installed registration after portable cleanup.
-    install(setup, "blocked-takeover", "/ALLUSERS", expect_failure=True)
+    install(setup, "blocked-takeover", expect_failure=True)
     require(not registration() and registered_run(portable_run) == old_command
             and registered_run(portable_run, approved_key) == disabled
             and registered_run(legacy_run) == old_command and legacy_link.read_bytes() == old_link
             and portable_link.read_bytes() == old_link and alternate.read_bytes() == old_link,
             "Failed registration restored portable Run values and exact shortcut files")
     alternate.unlink()
-    install(setup, "fresh-silent", "/ALLUSERS")
+    install(setup, "fresh-silent")
     default_dir = Path(registration()["InstallLocation"])
     require(default_dir == Path(os.environ["ProgramFiles"]) / "ALTRunNext", "First install uses Program Files")
     require(shell_state(default_dir, profile) == (False, False, True, True), "Fresh install enabled sign-in and Send to without creating shortcuts")
@@ -420,7 +306,7 @@ if __name__ == "__main__":
     require(registered_run(portable_run) == old_command and portable_link.read_bytes() == before_upgrade_link,
             "Upgrade skipped takeover of independently re-enabled portable integrations")
     install(default_dir / "Uninstall.exe", "custom-uninstall")
-    install(old_setup, "protect-portable", "/ALLUSERS", f"/D={portable}", expect_failure=True)
+    install(old_setup, "protect-portable", f"/D={portable}", expect_failure=True)
     # Build the legacy trial from its immutable source so migration remains
     # reproducible after its short-lived CI artifact expires.
     legacy_commit = "5cc43c4a83ed2923330a657a86ff773359390065"
@@ -468,8 +354,10 @@ if __name__ == "__main__":
     uninstall = Path(entry["UninstallString"].strip('"'))
     with running_launcher(installed) as window:
         exercise_wizard(uninstall, uninstall=True, busy_uninstall=True)
-        require(ctypes.windll.user32.IsWindow(window) and registration() == entry,
-                "Machine-wide uninstall reported occupancy before changing the installation")
+        # Check the worker's result directly since the NSIS stub detaches it.
+        install(uninstall, "busy-uninstall", f"_?={installed}", expected_code=32)
+        require(ctypes.windll.user32.IsWindow(window) and registration() == entry and hashes(installed) == actual,
+                "Uninstall reported occupancy before changing the running app, files or registration")
     own_run = "ALTRunNext-0000000000000001"
     link = create_shell_entries(installed, items, own_run)
     install(uninstall, "keep")
@@ -477,7 +365,7 @@ if __name__ == "__main__":
     require(not registration() and not installed.exists() and hashes(profile) == before,
             "Default uninstall removed program and kept all user data")
     items.write_bytes(b"")
-    install(setup, "reinstall", "/ALLUSERS", f"/D={installed}")
+    install(setup, "reinstall", f"/D={installed}")
     launch(installed)
     require(items.read_bytes() == b"", "Reinstall respected an intentionally empty list")
     launch(portable)
@@ -494,7 +382,6 @@ if __name__ == "__main__":
     require(registered_run(other_run) == original_run and link.read_bytes() == original_link,
             "The portable copy retained its own startup and Send to entries")
     launch(portable)
-    verify_standard_user(setup)
     # Hand a clean Send to menu and sign-in list to the next desktop test.
     link.unlink(missing_ok=True)
     for key, names in ((run_key, (other_run, portable_run, unrelated_run)), (approved_key, (unrelated_run,))):
