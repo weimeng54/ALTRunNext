@@ -579,6 +579,10 @@ fn check_system_contrast(data: &Path) {
         wait(|| IsWindow(preview) == 0);
         assert_ne!(PostMessageW(settings, WM_CLOSE, 0, 0), 0);
         wait(|| IsWindow(settings) == 0);
+        // Closing Settings can reactivate the launcher. Open the menu on the
+        // foreground manager, as a user clicking its New button would.
+        command(launcher, 18003);
+        wait(|| GetForegroundWindow() == manager);
         native_snapshot::save(manager, "manager-system-contrast");
         check_popup(manager, pid, 2140, "menu-new-system-contrast", "system");
     });
