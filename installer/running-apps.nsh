@@ -3,8 +3,8 @@
 
 LangString WaitTitle ${LANG_ENGLISH} "ALTRunNext is running"
 LangString WaitTitle ${LANG_SIMPCHINESE} "ALTRunNext 正在运行"
-LangString WaitHint ${LANG_ENGLISH} "Save your work and exit the listed copies from the tray. Setup will continue automatically."
-LangString WaitHint ${LANG_SIMPCHINESE} "请保存正在编辑的启动项，并从托盘退出下列程序。全部退出后将自动继续安装。"
+LangString WaitHint ${LANG_ENGLISH} "Please close the programs listed below. Setup will continue automatically once all of them have exited."
+LangString WaitHint ${LANG_SIMPCHINESE} "请退出下列程序。全部退出后将自动继续安装。"
 Var WaitPaths
 
 Function CheckRunning
