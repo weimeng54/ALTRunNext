@@ -55,11 +55,11 @@ LangString Destination ${LANG_SIMPCHINESE} "首次安装请选择空文件夹。
 LangString Failed ${LANG_ENGLISH} "Could not complete the operation."
 LangString Failed ${LANG_SIMPCHINESE} "操作未能完成。"
 
+Var Purge
+Var Check
 !include "install-options.nsh"
 !include "install-scope.nsh"
 !include "running-apps.nsh"
-Var Purge
-Var Check
 Function .onInit
     InitPluginsDir
     SetOutPath "${PACKAGE_WORK}"
@@ -125,7 +125,9 @@ FunctionEnd
     File "machine-package.ps1"
     File "user-session.ps1"
     File "${GENERATED}\files.txt"
+    !if "${Mode}" == "Install"
     apply_${Mode}:
+    !endif
     nsExec::ExecToStack '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "${PACKAGE_WORK}\machine-package.ps1" -Mode ${Mode} -Scope $InstallScope -Directory "$INSTDIR\." -Version "${VERSION}" -Purge $Purge -Options $Options'
     Pop $0
     Pop $1

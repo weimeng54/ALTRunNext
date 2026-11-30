@@ -202,6 +202,8 @@ def verify_standard_user(setup):
         $null = New-Item -ItemType Directory -Path $work
         $testSetup = Join-Path $work 'TestSetup.exe'
         $testScript = Join-Path $work 'Verify.ps1'
+        $output = Join-Path $work 'output.txt'
+        $errors = Join-Path $work 'errors.txt'
         $user = $null
         try {
             Copy-Item -LiteralPath $env:TEST_EXE -Destination $testSetup
@@ -212,8 +214,9 @@ $principal = [Security.Principal.WindowsPrincipal]::new($identity)
 if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { exit 61 }
 $location = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Programs\ALTRunNext'
 $key = 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\ALTRunNext_is1'
+Write-Output "Standard-user install location: $location"
 $setup = Start-Process -FilePath "$PSScriptRoot\TestSetup.exe" -ArgumentList '/S' -WindowStyle Hidden -PassThru -Wait
-if ($setup.ExitCode) { exit $setup.ExitCode }
+if ($setup.ExitCode) { throw "Setup exited $($setup.ExitCode)" }
 if ((Get-ItemPropertyValue -LiteralPath $key -Name InstallLocation) -ne $location) { exit 62 }
 if (!(Test-Path -LiteralPath "$location\ALTRunNext.exe")) { exit 63 }
 $uninstall = Start-Process -FilePath "$location\Uninstall.exe" -ArgumentList '/S' -WindowStyle Hidden -PassThru -Wait
@@ -224,11 +227,12 @@ if ($uninstall.ExitCode -or (Test-Path -LiteralPath $key) -or (Test-Path -Litera
             Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $user
             $credential = [PSCredential]::new(".\$account", $password)
             $arguments = '-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -WindowStyle Hidden -File "' + $testScript + '"'
-            $test = Start-Process -FilePath "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList $arguments -Credential $credential -LoadUserProfile -WorkingDirectory $work -PassThru -Wait
+            $test = Start-Process -FilePath "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList $arguments -Credential $credential -LoadUserProfile -WorkingDirectory $work -RedirectStandardOutput $output -RedirectStandardError $errors -PassThru -Wait
+            Get-Content -LiteralPath $output,$errors
             exit $test.ExitCode
         } finally {
             if ($user) { Remove-LocalUser -SID $user.SID }
-            Remove-Item -LiteralPath $testSetup,$testScript -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $testSetup,$testScript,$output,$errors -ErrorAction SilentlyContinue
             [IO.Directory]::Delete($work)
         }
     """
@@ -296,7 +300,6 @@ if __name__ == "__main__":
     old_setup = work / "Previous.exe"
     subprocess.run(["pwsh", "-NoProfile", "-File", "scripts/build-installer.ps1",
                     "-Payload", old, "-Version", "0.0.1", "-Output", old_setup], check=True)
-    verify_standard_user(setup)
     verify_current_user_scope(setup, profile, payload)
     portable_data = portable / "shortcuts.tsv"
     portable_data.write_bytes(b"portable\tPortable test\tnotepad.exe\t0\n")
@@ -467,6 +470,7 @@ if __name__ == "__main__":
     require(registered_run(other_run) == original_run and link.read_bytes() == original_link,
             "The portable copy retained its own startup and Send to entries")
     launch(portable)
+    verify_standard_user(setup)
     # Hand a clean Send to menu and sign-in list to the next desktop test.
     link.unlink(missing_ok=True)
     for key, names in ((run_key, (other_run, portable_run, unrelated_run)), (approved_key, (unrelated_run,))):
