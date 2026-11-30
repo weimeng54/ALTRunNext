@@ -66,6 +66,50 @@ def registered_run(name, key=None):
             return None
 
 
+def startup_name(data):
+    value = 0
+    for byte in str(data).lower().encode("utf-8"):
+        value = (value * 131 + byte) & ((1 << 64) - 1)
+    return f"ALTRunNext-{value:016x}"
+
+
+def check_profile_permissions(directory):
+    # Run under a limited token even when the runner's Python is elevated.
+    command = r"""
+        $ErrorActionPreference = 'Stop'
+        . ./installer/user-session.ps1
+        exit (Invoke-DesktopUser {
+            $ErrorActionPreference = 'Stop'
+            $root = (Get-ItemPropertyValue -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\ALTRunNext_is1' -Name InstallLocation)
+            $app = Join-Path $root 'ALTRunNext.exe'
+            try {
+                $file = [IO.File]::OpenWrite($app)
+                $file.Dispose()
+                exit 5
+            } catch [UnauthorizedAccessException] {}
+            $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+            $private = Join-Path $root "data\$sid"
+            $process = Start-Process -FilePath $app -ArgumentList '--safe-mode' -WindowStyle Hidden -PassThru
+            try {
+                $file = Join-Path $private 'shortcuts.tsv'
+                for ($i = 0; $i -lt 80 -and ![IO.File]::Exists($file); $i++) {
+                    if ($process.HasExited) { exit 7 }
+                    Start-Sleep -Milliseconds 100
+                }
+                if (![IO.File]::Exists($file)) { exit 8 }
+                $temporary = Join-Path $private 'permissions-test.tmp'
+                [IO.File]::WriteAllText($temporary, 'probe')
+                [IO.File]::Delete($temporary)
+            } finally {
+                if (!$process.HasExited) { $process.Kill(); $process.WaitForExit() }
+            }
+        } 0)
+    """
+    result = subprocess.run(["pwsh", "-NoProfile", "-Command", command], timeout=60)
+    require(result.returncode == 0 and (directory / "data").is_dir(),
+            "A standard token can create and write its profile but cannot modify the executable")
+
+
 def verify_upgrade_rollback(setup, installed):
     before = hashes(installed)
     entry = registration()
@@ -197,8 +241,11 @@ if __name__ == "__main__":
     run_key = r"Software\Microsoft\Windows\CurrentVersion\Run"
     work = Path(os.environ["RUNNER_TEMP"]) / "ALTRunNext installation test"
     installed, portable, old = (work / n for n in ("Custom installation", "Portable", "Previous payload"))
-    profile = Path(os.environ["LOCALAPPDATA"]) / "ALTRunNext"
-    require(not registration() and not profile.exists(), "Clean machine profile")
+    legacy_profile = Path(os.environ["LOCALAPPDATA"]) / "ALTRunNext"
+    sid = subprocess.check_output(["pwsh", "-NoProfile", "-Command",
+                                   "[Security.Principal.WindowsIdentity]::GetCurrent().User.Value"], text=True).strip()
+    profile = installed / "data" / sid
+    require(not registration() and not legacy_profile.exists(), "Clean machine profile")
     work.mkdir()
     with ZipFile("target/ALTRunNext-Win11-x64.zip") as archive:
         archive.extractall(portable)
@@ -242,18 +289,21 @@ if __name__ == "__main__":
     alternate.unlink()
     install(setup, "fresh-silent")
     default_dir = Path(registration()["InstallLocation"])
+    default_profile = default_dir / "data" / sid
     require(default_dir == Path(os.environ["ProgramFiles"]) / "ALTRunNext", "First install uses Program Files")
-    require(shell_state(default_dir, profile) == (False, False, True, True), "Fresh install enabled sign-in and Send to without creating shortcuts")
+    check_profile_permissions(default_dir)
+    require(shell_state(default_dir, default_profile) == (False, False, True, True), "Fresh install enabled sign-in and Send to without creating shortcuts")
     require(not registered_run(portable_run) and not registered_run(legacy_run)
             and registered_run(portable_run, approved_key) is None and registered_run(unrelated_run, approved_key) == disabled
             and not legacy_link.exists() and not alternate.exists() and registered_run(unrelated_run) == "notepad.exe"
             and hashes(portable) == portable_before, "First install took over portable integrations and kept portable data")
     check_post_install_launch(default_dir, False)
-    launch(default_dir, arguments=("--enable-launch", "--data", str(profile / "shortcuts.tsv")))
-    require((profile / "shortcuts.tsv").stat().st_size > 0, "First sign-in launch initialized the installed profile")
+    launch(default_dir, arguments=("--enable-launch", "--data", str(default_profile / "shortcuts.tsv")))
+    require((default_profile / "shortcuts.tsv").stat().st_size > 0 and not legacy_profile.exists(),
+            "First sign-in launch initialized the installation directory profile")
     install(default_dir / "Uninstall.exe", "default-uninstall")
     require(not registration(), "Default installation unregistered")
-    require(shell_state(default_dir, profile) == (False,) * 4, "Uninstall removed all selected integrations")
+    require(shell_state(default_dir, default_profile) == (False,) * 4, "Uninstall removed all selected integrations")
     exercise_wizard(setup)
     check_post_install_launch(default_dir, True)
     install(default_dir / "Uninstall.exe", "default-wizard-uninstall")
@@ -286,23 +336,23 @@ if __name__ == "__main__":
             exercise_wizard(setup, choices=choices, on_wait=exit_in_order)
             require(not remaining, "First install resumed automatically after both copies exited")
     check_post_install_launch(default_dir, False)
-    require(shell_state(default_dir, profile) == (True, True, False, False), "Custom first-install choices took effect")
+    require(shell_state(default_dir, default_profile) == (True, True, False, False), "Custom first-install choices took effect")
     require(not portable_link.exists() and not registered_run(portable_run),
             "Deselected integrations removed the portable registrations without replacements")
-    launch(default_dir, lambda launcher: check_settings_after_takeover(launcher, default_dir, profile))
+    launch(default_dir, lambda launcher: check_settings_after_takeover(launcher, default_dir, default_profile))
     require(not registered_run(portable_run) and not alternate.exists() and hashes(portable) == portable_before,
             "Both switches can be enabled and disabled independently in installed Settings after opting out")
     create_shell_entries(portable, portable_data, portable_run)
     before_upgrade_link = portable_link.read_bytes()
-    custom_profile = hashes(profile)
+    custom_profile = hashes(default_profile)
     with running_launcher(default_dir, ("--data", str(work / "upgrade-test.tsv"))) as active:
         def exit_installed(paths):
             require(str(default_dir / "ALTRunNext.exe") in paths, "Upgrade listed the running installed executable")
             ctypes.windll.user32.PostMessageW(active, 0x111, 18002, 0)
         exercise_wizard(setup, upgrade=True, on_wait=exit_installed)
     check_post_install_launch(default_dir, True)
-    require(hashes(profile) == custom_profile, "Interactive upgrade preserved every existing profile file")
-    require(shell_state(default_dir, profile) == (True, True, False, False), "Interactive upgrade preserved custom integrations")
+    require(hashes(default_profile) == custom_profile, "Interactive upgrade preserved every existing profile file")
+    require(shell_state(default_dir, default_profile) == (True, True, False, False), "Interactive upgrade preserved custom integrations")
     require(registered_run(portable_run) == old_command and portable_link.read_bytes() == before_upgrade_link,
             "Upgrade skipped takeover of independently re-enabled portable integrations")
     install(default_dir / "Uninstall.exe", "custom-uninstall")
@@ -322,23 +372,35 @@ if __name__ == "__main__":
     legacy = start_installer(legacy_setup, ["/VERYSILENT", "/SUPPRESSMSGBOXES", f"/DIR={installed}"])
     require(legacy.wait(120) == 0 and (installed / "unins000.exe").exists(), "Installed the actual legacy Inno package")
 
-    launch(installed, lambda _: install(setup, "busy-upgrade", expected_code=32))
-    items = profile / "shortcuts.tsv"
-    require(items.is_file() and not (installed / items.name).exists(), "First run seeded the installed profile")
-    items.write_text("trial\tTrial item\tnotepad.exe\t0\tnone\n", encoding="utf-8")
-    (profile / "shortcuts.settings.ini").write_text("Lang=en\n", encoding="utf-8")
-    (profile / "shortcuts.state.tsv").write_bytes(b"R\ttrial\nF\ttrial\t7\nH\ttrial\ttest argument\n")
-    for file in (items, profile / "shortcuts.settings.ini", profile / "shortcuts.state.tsv"):
+    launch(installed, lambda _: install(setup, "busy-upgrade", expected_code=32),
+           arguments=("--data", str(work / "upgrade-test.tsv")))
+    legacy_profile.mkdir()
+    legacy_items = legacy_profile / "shortcuts.tsv"
+    legacy_items.write_text("trial\tTrial item\tnotepad.exe\t0\tnone\n", encoding="utf-8")
+    (legacy_profile / "shortcuts.settings.ini").write_text("Lang=en\n", encoding="utf-8")
+    (legacy_profile / "shortcuts.state.tsv").write_bytes(b"R\ttrial\nF\ttrial\t7\nH\ttrial\ttest argument\n")
+    for file in (legacy_items, legacy_profile / "shortcuts.settings.ini", legacy_profile / "shortcuts.state.tsv"):
         shutil.copyfile(file, file.with_suffix(file.suffix + ".bak"))
-    media = profile / "altrun-media-item-1-2-3"
+    media = legacy_profile / "altrun-media-item-1-2-3"
     media.mkdir()
     (media / "notify.wav").write_bytes(b"fixture")
     (media / "background.bin").write_bytes(b"synthetic background")
-    notes = profile / "my-notes.txt"
+    notes = legacy_profile / "my-notes.txt"
     notes.write_bytes(b"unrelated file")
-    before = hashes(profile)
+    legacy_before = hashes(legacy_profile)
+    legacy_name = startup_name(legacy_items)
+    legacy_send_to = create_shell_entries(installed, legacy_items, legacy_name)
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, approved_key, 0, winreg.KEY_SET_VALUE) as key:
+        winreg.SetValueEx(key, legacy_name, 0, winreg.REG_BINARY, disabled)
     install(old_setup, "upgrade-from-inno")
-    require(hashes(profile) == before, "Inno migration preserved every profile file byte for byte")
+    launch(installed, arguments=("--enable-launch", "--data", str(legacy_items)))
+    before = hashes(profile)
+    require(before == {name: digest for name, digest in legacy_before.items() if name != Path(notes.name)}
+            and hashes(legacy_profile) == legacy_before,
+            "A legacy sign-in command migrates known profile files byte for byte without altering the source")
+    require(registered_run(legacy_name, approved_key) == disabled and legacy_send_to.exists(),
+            "Migration preserved the user's disabled Startup Apps state and Send to registration")
+    items = profile / "shortcuts.tsv"
     require(not list(installed.glob("unins000.*")), "Migration retired the Inno uninstaller")
     require(Path(registration()["UninstallString"].strip('"')).name == "Uninstall.exe", "NSIS owns the existing registration")
     verify_upgrade_rollback(setup, installed)
@@ -362,8 +424,9 @@ if __name__ == "__main__":
     link = create_shell_entries(installed, items, own_run)
     install(uninstall, "keep")
     require(not registered_run(own_run) and not link.exists(), "Installed startup and Send to entries were removed")
-    require(not registration() and not installed.exists() and hashes(profile) == before,
+    require(not registration() and not (installed / "ALTRunNext.exe").exists() and hashes(profile) == before,
             "Default uninstall removed program and kept all user data")
+    require(not registered_run(legacy_name), "Uninstall also removed the legacy installed Run value")
     items.write_bytes(b"")
     install(setup, "reinstall", f"/D={installed}")
     launch(installed)
@@ -377,7 +440,8 @@ if __name__ == "__main__":
     original_run = registered_run(other_run)
     exercise_wizard(uninstall, uninstall=True)
     require(not registration() and not installed.exists(), "Opt-in uninstall removed program and registration")
-    require(list(profile.iterdir()) == [notes] and notes.read_bytes() == b"unrelated file", "Only owned user files were cleared")
+    require(list(legacy_profile.iterdir()) == [notes] and notes.read_bytes() == b"unrelated file",
+            "Only owned user files were cleared, including migrated legacy copies")
     require(hashes(portable) == portable_before, "Portable data survived uninstall")
     require(registered_run(other_run) == original_run and link.read_bytes() == original_link,
             "The portable copy retained its own startup and Send to entries")
