@@ -104,7 +104,7 @@ def launch(directory, while_running=None, arguments=()):
         else:
             raise RuntimeError("Launcher did not create its window")
         if while_running:
-            while_running()
+            while_running(window)
         user.PostMessageW(window, 0x111, 18002, 0)  # Exit from tray
         require(process.wait(15) == 0, f"{directory.name} launcher started and exited")
     finally:
@@ -134,6 +134,28 @@ def shell_state(directory, profile):
         runs = [winreg.EnumValue(key, i)[1] for i in range(winreg.QueryInfoKey(key)[1])]
     return (state["CommonPrograms"] == [exe, "--show"], state["CommonDesktopDirectory"] == [exe, "--show"],
             run_value in runs, state["SendTo"] == [exe, run_value.split('" ', 1)[1] + " --add"])
+
+
+def check_settings_after_takeover(launcher, directory, profile):
+    user = ctypes.windll.user32
+    user.GetDlgItem.restype = wintypes.HWND
+    user.SendMessageW(launcher, 0x111, 18005, 0)  # Open Settings
+    for _ in range(150):
+        settings = wintypes.HWND(user.FindWindowW("ALTRun.Native.Settings", None))
+        if settings and user.IsWindowVisible(settings) and user.GetDlgItem(settings, 2401):
+            break
+        time.sleep(0.1)
+    else:
+        raise RuntimeError("Installed Settings did not open")
+    for field, expected in [(2400, (True, False)), (2401, (True, True)),
+                            (2400, (False, True)), (2401, (False, False))]:
+        user.SendMessageW(wintypes.HWND(user.GetDlgItem(settings, field)), 0xF5, 0, 0)  # BM_CLICK
+        deadline = time.monotonic() + 10
+        while shell_state(directory, profile)[2:] != expected:
+            if time.monotonic() >= deadline:
+                raise RuntimeError(f"Installed Settings did not apply integrations {expected}")
+            time.sleep(0.1)
+    user.SendMessageW(settings, 0x10, 0, 0)  # WM_CLOSE
 
 
 def check_post_install_launch(directory, expected):
@@ -228,6 +250,9 @@ if __name__ == "__main__":
     require(shell_state(default_dir, profile) == (True, True, False, False), "Custom first-install choices took effect")
     require(not portable_link.exists() and not registered_run(portable_run),
             "Deselected integrations removed the portable registrations without replacements")
+    launch(default_dir, lambda launcher: check_settings_after_takeover(launcher, default_dir, profile))
+    require(not registered_run(portable_run) and not alternate.exists() and hashes(portable) == portable_before,
+            "Both switches can be enabled and disabled independently in installed Settings after opting out")
     create_shell_entries(portable, portable_data, portable_run)
     before_upgrade_link = portable_link.read_bytes()
     custom_profile = hashes(profile)
@@ -254,7 +279,7 @@ if __name__ == "__main__":
     legacy = start_installer(legacy_setup, ["/VERYSILENT", "/SUPPRESSMSGBOXES", f"/DIR={installed}"])
     require(legacy.wait(120) == 0 and (installed / "unins000.exe").exists(), "Installed the actual legacy Inno package")
 
-    launch(installed, lambda: install(setup, "busy-upgrade", expect_failure=True))
+    launch(installed, lambda _: install(setup, "busy-upgrade", expect_failure=True))
     items = profile / "shortcuts.tsv"
     require(items.is_file() and not (installed / items.name).exists(), "First run seeded the installed profile")
     items.write_text("trial\tTrial item\tnotepad.exe\t0\tnone\n", encoding="utf-8")
