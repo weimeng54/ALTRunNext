@@ -207,6 +207,10 @@ def verify_standard_user(setup):
         $user = $null
         try {
             Copy-Item -LiteralPath $env:TEST_EXE -Destination $testSetup
+            Add-Type -Name UserProfile -Namespace SmokeTest -MemberDefinition @'
+                [DllImport("userenv.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+                public static extern int CreateProfile(string sid, string user, System.Text.StringBuilder path, uint size);
+'@
             @'
 $ErrorActionPreference = 'Stop'
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -218,6 +222,7 @@ foreach ($folder in 'LocalApplicationData','Programs','DesktopDirectory','SendTo
     $folderPath = [Environment]::GetFolderPath($folder, 'Create')
     if (!$folderPath) { throw "Could not initialize the standard user's $folder folder" }
 }
+$null = New-Item -ItemType Directory -Force -Path $env:TEMP
 $location = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Programs\ALTRunNext'
 $key = 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\ALTRunNext_is1'
 Write-Output "Standard-user install location: $location"
@@ -231,9 +236,22 @@ if ($uninstall.ExitCode -or (Test-Path -LiteralPath $key) -or (Test-Path -Litera
             $password = ConvertTo-SecureString ($id + '!Aa9' + [Guid]::NewGuid()) -AsPlainText -Force
             $user = New-LocalUser -Name $account -Password $password
             Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $user
+            $profilePath = [Text.StringBuilder]::new(1024)
+            $result = [SmokeTest.UserProfile]::CreateProfile($user.SID.Value, $account, $profilePath, $profilePath.Capacity)
+            if ($result -ne 0) { throw "Could not create the synthetic Windows profile: $result" }
+            # Start-Process with alternate credentials still inherits the caller's environment.
+            $local = Join-Path $profilePath.ToString() 'AppData\Local'
+            $temporary = Join-Path $local 'Temp'
+            $environment = @{
+                USERPROFILE=$profilePath.ToString()
+                LOCALAPPDATA=$local
+                APPDATA=(Join-Path $profilePath.ToString() 'AppData\Roaming')
+                TEMP=$temporary
+                TMP=$temporary
+            }
             $credential = [PSCredential]::new(".\$account", $password)
             $arguments = '-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -WindowStyle Hidden -File "' + $testScript + '"'
-            $test = Start-Process -FilePath "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList $arguments -Credential $credential -LoadUserProfile -WorkingDirectory $work -RedirectStandardOutput $output -RedirectStandardError $errors -PassThru -Wait
+            $test = Start-Process -FilePath "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList $arguments -Credential $credential -LoadUserProfile -Environment $environment -WorkingDirectory $work -RedirectStandardOutput $output -RedirectStandardError $errors -PassThru -Wait
             Get-Content -LiteralPath $output,$errors
             exit $test.ExitCode
         } finally {
