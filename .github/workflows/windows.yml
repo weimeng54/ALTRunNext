@@ -3,11 +3,16 @@ on:
   push:
     branches: ['main']
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Publish a formal release from this version tag. Leave blank for validation.'
+        type: string
+        required: false
 permissions:
   contents: read
 concurrency:
-  group: windows-${{ github.ref }}
-  cancel-in-progress: true
+  group: windows-${{ github.ref }}-${{ inputs.release_tag || 'validation' }}
+  cancel-in-progress: ${{ !inputs.release_tag }}
 jobs:
   windows:
     if: github.ref == 'refs/heads/main'
@@ -92,7 +97,7 @@ jobs:
           "${{ github.sha }}" | Set-Content dist/COMMIT.txt
           @(Get-ChildItem dist -Recurse -File | ForEach-Object { @{Name=[IO.Path]::GetRelativePath((Join-Path $PWD dist),$_.FullName);Hash=(Get-FileHash $_.FullName -Algorithm SHA256).Hash} }) | ConvertTo-Json | Set-Content dist/SHA256.json
       - name: Build and verify NSIS and portable packages
-        if: ${{ !contains(github.event.head_commit.message, '[portable-only]') }}
+        if: ${{ inputs.release_tag || !contains(github.event.head_commit.message, '[portable-only]') }}
         shell: pwsh
         timeout-minutes: 9
         env:
@@ -135,3 +140,36 @@ jobs:
           path: target/debug/ALTRunNext.exe
           retention-days: 1
           if-no-files-found: ignore
+  publish:
+    name: Publish GitHub Release
+    needs: windows
+    if: github.ref == 'refs/heads/main' && inputs.release_tag
+    runs-on: windows-2025
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      RELEASE_TAG: ${{ inputs.release_tag }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
+        with:
+          name: altrunnext-${{ github.sha }}
+          path: artifact
+      - name: Prepare release notes and SHA-256 summary
+        run: python -X utf8 scripts/prepare-release.py
+      - name: Publish the validated packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $commit = gh api "repos/$env:GITHUB_REPOSITORY/commits/$env:RELEASE_TAG" --jq .sha
+          if ($LASTEXITCODE -ne 0 -or $commit -ne $env:GITHUB_SHA) {
+            throw 'The release tag must point to the validated main commit.'
+          }
+          $version = $env:RELEASE_TAG.Substring(1)
+          $base = "ALTRunNext-$version-Win11-x64"
+          $assets = @("release/$base-Setup.exe", "release/$base.zip", 'release/release-summary.md')
+          gh release create $env:RELEASE_TAG @assets --repo $env:GITHUB_REPOSITORY --verify-tag --latest --title "ALTRunNext $version" --notes-file release/release-notes.md
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
