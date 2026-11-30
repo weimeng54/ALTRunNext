@@ -190,8 +190,8 @@ def exercise_wizard(executable, *, uninstall=False, upgrade=False, current_user=
                     break
         time.sleep(0.12)
     if busy_uninstall:
-        if process.returncode != 32 or not verified:
-            raise RuntimeError(f"Uninstall did not report occupancy before progress (exit {process.returncode})")
+        if not verified:
+            raise RuntimeError("Uninstall did not report occupancy before progress")
         return
     if not uninstall and not upgrade and not scope_seen:
         raise RuntimeError("Fresh interactive setup did not offer installation scope")

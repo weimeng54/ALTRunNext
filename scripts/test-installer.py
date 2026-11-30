@@ -230,7 +230,9 @@ def verify_current_user_scope(setup, profile, payload):
     with running_launcher(directory) as window:
         before = hashes(directory)
         exercise_wizard(uninstall, uninstall=True, busy_uninstall=True)
-        install(uninstall, "busy-current-user-uninstall", expected_code=32)
+        # Observe the worker's exit code directly. The NSIS stub detaches it
+        # when run via the Windows Installed apps entry.
+        install(uninstall, "busy-current-user-uninstall", f"_?={directory}", expected_code=32)
         require(ctypes.windll.user32.IsWindow(window) and hashes(directory) == before
                 and registration(current_user=True) == entry,
                 "Uninstall occupancy left the app, files and registration intact")
