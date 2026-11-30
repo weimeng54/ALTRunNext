@@ -90,7 +90,12 @@ pub const CARDS: &[Card] = &[
         BoxRect::new(CONTENT, 469, 290, 132),
         &[44, 88],
     ),
-    card(5, "ui.launcher", BoxRect::new(CONTENT, 180, 859, 133), &[44, 88]),
+    card(
+        5,
+        "ui.launcher",
+        BoxRect::new(CONTENT, 180, 859, 133),
+        &[44, 88],
+    ),
 ];
 
 pub struct Placement {

@@ -31,11 +31,15 @@ fn auto_hide_has_an_independent_switch_and_accepts_only_one_to_59_seconds() {
         Preferences::default()
     );
     assert_eq!(
-        Preferences::parse("HideDelay=15").unwrap().auto_hide_delay(),
+        Preferences::parse("HideDelay=15")
+            .unwrap()
+            .auto_hide_delay(),
         15
     );
     assert_eq!(
-        Preferences::parse("HideDelay=60").unwrap().auto_hide_delay(),
+        Preferences::parse("HideDelay=60")
+            .unwrap()
+            .auto_hide_delay(),
         59
     );
     preferences.set("AutoHide", "1").unwrap();

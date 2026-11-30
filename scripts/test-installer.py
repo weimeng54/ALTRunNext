@@ -193,6 +193,27 @@ def check_post_install_launch(directory, expected):
     require(result.returncode == (10 if expected else 0), f"Post-install launch matched selection ({expected})")
 
 
+def silent_current_user_as_limited_user(setup):
+    command = """
+        $ErrorActionPreference = 'Stop'
+        . ./installer/user-session.ps1
+        $path = $env:TEST_EXE.Replace("'", "''")
+        $worker = @'
+            param([int]$ignored)
+            $user = [Security.Principal.WindowsIdentity]::GetCurrent()
+            $principal = [Security.Principal.WindowsPrincipal]::new($user)
+            if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { exit 61 }
+            $installer = Start-Process -FilePath '__EXE__' -ArgumentList '/S' -PassThru -Wait
+            exit $installer.ExitCode
+'@
+        $operation = [scriptblock]::Create($worker.Replace('__EXE__', $path))
+        exit (Invoke-DesktopUser $operation 0)
+    """
+    result = subprocess.run(["pwsh", "-NoProfile", "-Command", command],
+                            env={**os.environ, "TEST_EXE": str(setup)})
+    require(result.returncode == 0, f"Current-user silent install under a limited token (exit {result.returncode})")
+
+
 def verify_current_user_scope(setup, profile, payload):
     directory = Path(os.environ["LOCALAPPDATA"]) / "Programs" / "ALTRunNext"
     exercise_wizard(setup, current_user=True, choices=(True, True, True, True, False))
@@ -221,7 +242,7 @@ def verify_current_user_scope(setup, profile, payload):
     require(not registration(current_user=True) and not directory.exists()
             and hashes(profile) == before_profile and shell_state(directory, profile, current_user=True) == (False,) * 4,
             "Current-user uninstall removed personal integrations and kept the profile")
-    install(setup, "fresh-current-user-silent")
+    silent_current_user_as_limited_user(setup)
     require(registration(current_user=True) and not registration(),
             "A fresh silent install defaulted to current user")
     install(uninstall, "current-user-purge", "/PURGEUSERDATA")
