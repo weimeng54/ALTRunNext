@@ -1,4 +1,4 @@
-// Copyright (c) 2026 GPT-6.1 Sol
+// Copyright (c) 2026 GPT-6.2 Sol
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 
 use std::{io, os::windows::ffi::OsStrExt, path::Path, ptr::null_mut};
@@ -9,7 +9,8 @@ use windows_sys::Win32::{
             ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW,
             GetNamedSecurityInfoW, SDDL_REVISION_1, SE_FILE_OBJECT,
         },
-        GetTokenInformation, OWNER_SECURITY_INFORMATION, PSID, SECURITY_ATTRIBUTES, TOKEN_USER, TokenUser,
+        GetTokenInformation, OWNER_SECURITY_INFORMATION, PSID, SECURITY_ATTRIBUTES, TOKEN_USER,
+        TokenUser,
     },
     Storage::FileSystem::CreateDirectoryW,
 };
@@ -52,7 +53,11 @@ pub(super) fn is_owned_profile(path: &Path, sid: &str) -> io::Result<bool> {
     if !super::plain_directory(path)? {
         return Ok(false);
     }
-    let path = path.as_os_str().encode_wide().chain(Some(0)).collect::<Vec<_>>();
+    let path = path
+        .as_os_str()
+        .encode_wide()
+        .chain(Some(0))
+        .collect::<Vec<_>>();
     let mut owner = null_mut();
     let mut descriptor = null_mut();
     let owner = unsafe {
@@ -87,7 +92,11 @@ pub(super) fn create_private(path: &Path, sid: &str) -> io::Result<()> {
     // SYSTEM and administrators get full control. This account gets Modify.
     let acl = format!("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;{sid})");
     let acl = acl.encode_utf16().chain(Some(0)).collect::<Vec<_>>();
-    let path = path.as_os_str().encode_wide().chain(Some(0)).collect::<Vec<_>>();
+    let path = path
+        .as_os_str()
+        .encode_wide()
+        .chain(Some(0))
+        .collect::<Vec<_>>();
     let mut descriptor = null_mut();
     unsafe {
         if ConvertStringSecurityDescriptorToSecurityDescriptorW(

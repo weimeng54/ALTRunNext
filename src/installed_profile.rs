@@ -1,4 +1,4 @@
-// Copyright (c) 2026 GPT-6.1 Sol
+// Copyright (c) 2026 GPT-6.2 Sol
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 
 mod directory;
@@ -120,7 +120,11 @@ fn copy_legacy(source: &Path, destination: &Path) -> io::Result<()> {
     Ok(())
 }
 
-fn copy_entries(source: &Path, destination: &Path, include: impl Fn(&str) -> bool) -> io::Result<()> {
+fn copy_entries(
+    source: &Path,
+    destination: &Path,
+    include: impl Fn(&str) -> bool,
+) -> io::Result<()> {
     for entry in fs::read_dir(source)? {
         let entry = entry?;
         let name = entry.file_name();
