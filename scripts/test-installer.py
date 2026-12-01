@@ -65,45 +65,62 @@ def registered_run(name, key=None):
             return None
 
 
+@contextmanager
+def without_administrators_group():
+    # The hosted account may be a built-in Administrator. Disable its group
+    # and privileges explicitly so the test exercises the ordinary ACLs.
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    security = ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel.GetCurrentProcess.restype = wintypes.HANDLE
+
+    class SidAndAttributes(ctypes.Structure):
+        _fields_ = [("sid", ctypes.c_void_p), ("attributes", wintypes.DWORD)]
+
+    def verify(result):
+        if not result:
+            raise ctypes.WinError(ctypes.get_last_error())
+
+    original = wintypes.HANDLE()
+    limited = wintypes.HANDLE()
+    group = SidAndAttributes()
+    try:
+        verify(security.OpenProcessToken(wintypes.HANDLE(kernel.GetCurrentProcess()), 0x000A, ctypes.byref(original)))
+        sid = ctypes.c_void_p()
+        verify(security.ConvertStringSidToSidW(ctypes.c_wchar_p("S-1-5-32-544"), ctypes.byref(sid)))
+        group.sid = sid.value
+        verify(security.CreateRestrictedToken(original, 1, 1, ctypes.byref(group), 0, None, 0, None,
+                                              ctypes.byref(limited)))
+        verify(security.ImpersonateLoggedOnUser(limited))
+        try:
+            yield
+        finally:
+            verify(security.RevertToSelf())
+    finally:
+        if group.sid:
+            kernel.LocalFree(ctypes.c_void_p(group.sid))
+        for handle in (limited, original):
+            if handle:
+                kernel.CloseHandle(handle)
+
+
 def check_profile_permissions(directory):
-    # Run under a limited token even when the runner's Python is elevated.
-    command = r"""
-        $ErrorActionPreference = 'Stop'
-        . ./installer/user-session.ps1
-        exit (Invoke-DesktopUser {
-            $ErrorActionPreference = 'Stop'
-            $root = (Get-ItemPropertyValue -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\ALTRunNext_is1' -Name InstallLocation)
-            $app = Join-Path $root 'ALTRunNext.exe'
-            try {
-                $file = [IO.File]::OpenWrite($app)
-                $file.Dispose()
-                exit 5
-            } catch [UnauthorizedAccessException] {}
-            try {
-                $file = [IO.File]::OpenWrite((Join-Path $root 'permissions-test.tmp'))
-                $file.Dispose()
-                exit 6
-            } catch [UnauthorizedAccessException] {}
-            $process = Start-Process -FilePath $app -ArgumentList '--safe-mode' -WindowStyle Hidden -PassThru
-            try {
-                $file = Join-Path $root 'shortcuts.tsv'
-                for ($i = 0; $i -lt 80 -and !(Get-Item $file -ErrorAction SilentlyContinue).Length; $i++) {
-                    if ($process.HasExited) { exit 7 }
-                    Start-Sleep -Milliseconds 100
-                }
-                if (!(Get-Item $file -ErrorAction SilentlyContinue).Length) { exit 8 }
-                foreach ($name in 'shortcuts.tsv','shortcuts.settings.ini','shortcuts.state.tsv') {
-                    $opened = [IO.File]::OpenWrite((Join-Path $root $name))
-                    $opened.Dispose()
-                }
-            } finally {
-                if (!$process.HasExited) { $process.Kill(); $process.WaitForExit() }
-            }
-        } 0)
-    """
-    result = subprocess.run(["pwsh", "-NoProfile", "-Command", command], timeout=60)
-    require(result.returncode == 0 and not (directory / "data").exists(),
-            "A standard token can write the flat shared profile while the program directory remains protected")
+    with without_administrators_group():
+        for name in ("shortcuts.tsv", "shortcuts.settings.ini", "shortcuts.state.tsv"):
+            with (directory / name).open("r+b"):
+                pass
+        protected = (("ALTRunNext.exe", "r+b"), ("permissions-test.tmp", "xb"))
+        for name, mode in protected:
+            path = directory / name
+            try:
+                with path.open(mode):
+                    pass
+            except PermissionError:
+                continue
+            if mode == "xb":
+                path.unlink()
+            raise RuntimeError(f"Restricted account could write {name}")
+    require(not (directory / "data").exists(),
+            "A restricted account can write all three profile files while the program directory stays protected")
 
 
 def profile_hashes(directory):
@@ -380,12 +397,15 @@ if __name__ == "__main__":
     create_shell_entries(portable, portable_data, portable_run)
     before_upgrade_link = portable_link.read_bytes()
     custom_profile = profile_hashes(default_profile)
+    for name in ("shortcuts.settings.ini", "shortcuts.state.tsv"):
+        subprocess.run(["icacls.exe", str(default_profile / name), "/remove:g", "*S-1-5-11"], check=True)
     with running_launcher(default_dir, ("--data", str(work / "upgrade-test.tsv"))) as active:
         def exit_installed(paths):
             require(str(default_dir / "ALTRunNext.exe") in paths, "Upgrade listed the running installed executable")
             ctypes.windll.user32.PostMessageW(active, 0x111, 18002, 0)
         exercise_wizard(setup, upgrade=True, on_wait=exit_installed)
     check_post_install_launch(default_dir, True)
+    check_profile_permissions(default_dir)
     require(profile_hashes(default_profile) == custom_profile, "Interactive upgrade preserved every existing profile file")
     require(shell_state(default_dir, default_profile) == (True, True, False, False), "Interactive upgrade preserved custom integrations")
     require(registered_run(portable_run) == old_command and portable_link.read_bytes() == before_upgrade_link,

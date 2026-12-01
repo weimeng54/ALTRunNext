@@ -67,15 +67,17 @@ function Initialize-Profile {
         $null = [IO.Directory]::CreateDirectory($storageDir, $acl)
         [IO.File]::SetAttributes($storageDir, [IO.FileAttributes]::Hidden)
     }
-    $acl = [Security.AccessControl.FileSecurity]::new()
     # Allow reading and editing the three files in place without Delete or Execute.
-    $acl.SetSecurityDescriptorSddlForm('O:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;0x12019f;;;AU)')
+    $filePermissions = 'O:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;0x12019f;;;AU)'
     $empty = Join-Path $PSScriptRoot 'empty-profile'
     [IO.File]::WriteAllBytes($empty, [byte[]]::new(0))
     foreach ($name in $profileNames) {
         $path = Join-Path $dir $name
         Assert-PlainPath $path
         if (![IO.File]::Exists($path)) { Update-File $path $empty }
+        # Applying a FileSecurity descriptor clears its pending changes.
+        $acl = [Security.AccessControl.FileSecurity]::new()
+        $acl.SetSecurityDescriptorSddlForm($filePermissions)
         [IO.File]::SetAccessControl($path, $acl)
     }
 }
