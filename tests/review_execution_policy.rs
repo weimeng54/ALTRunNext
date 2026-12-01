@@ -6,7 +6,9 @@ mod review_native_support;
 use review_native_support::*;
 use windows_sys::Win32::UI::{
     Input::KeyboardAndMouse::IsWindowEnabled,
-    WindowsAndMessaging::{BM_CLICK, GetDlgItem, IsWindowVisible, SendMessageW},
+    WindowsAndMessaging::{
+        BM_CLICK, EN_KILLFOCUS, GetDlgItem, IsWindowVisible, SendMessageW, WM_COMMAND,
+    },
 };
 #[test]
 fn manager_test_respects_debug_and_explicit_safe_modes() {
@@ -37,14 +39,21 @@ fn manager_test_respects_debug_and_explicit_safe_modes() {
             assert_ne!(IsWindowVisible(test), 0);
             set(command_field, "");
             assert_eq!(IsWindowEnabled(test), 0);
-            set(
-                command_field,
-                &format!(
-                    "\"{}\" /D /C echo ok>\"{}\"",
-                    shell().display(),
-                    marker.display()
-                ),
+            let updated = format!(
+                "\"{}\" /D /C echo ok>\"{}\"",
+                shell().display(),
+                marker.display()
             );
+            set(command_field, &updated);
+            assert_eq!(std::fs::read_to_string(&data).unwrap(), original);
+            SendMessageW(
+                dialog,
+                WM_COMMAND,
+                (EN_KILLFOCUS as usize) << 16 | 2104,
+                command_field as isize,
+            );
+            let saved = altrun_probe::library::Snapshot::open(&data).unwrap();
+            assert_eq!(saved.entries[0].command, updated);
             assert_ne!(IsWindowEnabled(test), 0);
             SendMessageW(test, BM_CLICK, 0, 0);
         }
@@ -61,6 +70,5 @@ fn manager_test_respects_debug_and_explicit_safe_modes() {
                 "safe/default Debug manager test executed a shortcut"
             );
         }
-        assert_eq!(std::fs::read_to_string(&data).unwrap(), original);
     }
 }

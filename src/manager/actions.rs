@@ -226,6 +226,25 @@ pub(super) fn handle_command(hwnd: HWND, w: WPARAM) -> LRESULT {
         let value = text(field);
         EDITOR.with(|c| c.borrow_mut().as_mut().unwrap().query = value);
         refresh_list_rows();
+    } else if id == COMMAND && notification == EN_CHANGE as usize {
+        let editing_command = EDITOR.with(|c| {
+            let state = c.borrow();
+            let s = state.as_ref().unwrap();
+            !s.loading
+                && s.file
+                    .entries
+                    .get(s.selected)
+                    .is_some_and(|entry| entry.kind == library::EntryKind::Command)
+        });
+        if editing_command {
+            unsafe {
+                let command = text(GetDlgItem(hwnd, COMMAND as i32));
+                EnableWindow(
+                    GetDlgItem(hwnd, TEST as i32),
+                    i32::from(!command.trim().is_empty()),
+                );
+            }
+        }
     } else if [ALIAS, NAME, COMMAND].contains(&id) && notification == EN_KILLFOCUS as usize
         || id == KIND && notification == CBN_SELCHANGE as usize
         || matches!(id, ASK_PARAMETER | RUN_AS_ADMIN) && notification == BN_CLICKED as usize

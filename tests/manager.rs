@@ -251,9 +251,17 @@ fn consecutive_delete_keys_keep_focus_in_the_manager_list() {
             });
             wait(|| focused() == list);
             assert_eq!(selected(list), 0);
+            assert_eq!(
+                altrun_probe::library::Snapshot::open(&path)
+                    .unwrap()
+                    .entries
+                    .len(),
+                remaining as usize
+            );
         }
     }
-    assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
+    let entries = altrun_probe::library::Snapshot::open(&path).unwrap().entries;
+    assert_eq!(entries[0].alias, "three");
 }
 
 #[test]
