@@ -307,7 +307,9 @@ unsafe extern "system" fn procedure(hwnd: HWND, message: u32, w: WPARAM, l: LPAR
                 }
                 match id {
                     ALIAS | NAME if notification == EN_CHANGE as usize => edit_row(hwnd, state),
-                    PATH if (*state).test_command.is_some() && notification == EN_CHANGE as usize => {
+                    PATH if (*state).test_command.is_some()
+                        && notification == EN_CHANGE as usize =>
+                    {
                         edit_row(hwnd, state);
                     }
                     RUN_AS_ADMIN if notification == BN_CLICKED as usize => {
