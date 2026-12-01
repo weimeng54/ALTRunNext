@@ -28,12 +28,7 @@ pub(crate) fn run() -> Result<(), String> {
         })
         .transpose()?;
     let installed = altrun_probe::installed_profile::InstalledProfile::for_executable(&exe)
-        .map_err(|error| error.to_string())?
-        .filter(|profile| {
-            explicit_data.as_ref().is_none_or(|path| {
-                *path == profile.data || profile.legacy_data.as_ref() == Some(path)
-            })
-        });
+        .filter(|profile| explicit_data.as_ref().is_none_or(|path| *path == profile.data));
     let data_path = if let Some(profile) = &installed {
         profile.data.clone()
     } else {
@@ -58,8 +53,9 @@ pub(crate) fn run() -> Result<(), String> {
     };
     if let Some(profile) = &installed {
         profile.prepare()?;
+    } else {
+        altrun_probe::backup::recover(&data_path)?;
     }
-    altrun_probe::backup::recover(&data_path)?;
     let (settings_file, settings_text) =
         altrun_probe::state_store::TextFile::open(&data_path.with_extension("settings.ini"))?;
     drop(settings_file);

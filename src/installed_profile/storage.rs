@@ -19,7 +19,7 @@ pub(crate) const FILES: [&str; 3] = [
 pub(crate) fn auxiliary(path: &Path) -> Option<PathBuf> {
     let filename = path.file_name()?.to_str()?;
     (FILES.iter().any(|name| filename.eq_ignore_ascii_case(name))
-        && path.with_file_name("ALTRunNext.installed").is_file())
+        && super::matches_install_directory(path.parent()?))
     .then(|| path.with_file_name(AUXILIARY))
 }
 
@@ -146,7 +146,7 @@ mod tests {
         let root = std::env::temp_dir().join(crate::library::new_id());
         let storage = root.join(AUXILIARY);
         fs::create_dir_all(&storage).unwrap();
-        fs::write(root.join("ALTRunNext.installed"), []).unwrap();
+        super::super::set_test_directory(&root);
         let settings = root.join(FILES[1]);
         let saved = "Lang=en\n";
         fs::write(storage.join("shortcuts.settings.ini.pending"), saved).unwrap();

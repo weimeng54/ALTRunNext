@@ -13,8 +13,7 @@ function Set-InstalledIntegrations {
             if (![IO.File]::Exists($target) -or
                 [Diagnostics.FileVersionInfo]::GetVersionInfo($target).OriginalFilename -ne 'ALTRunNext.exe') { return $false }
         }
-        $directory = [IO.Path]::GetDirectoryName($target)
-        return $directory -and ![IO.File]::Exists([IO.Path]::Combine($directory, 'ALTRunNext.installed'))
+        return $true
     }
 
     $run = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Microsoft\Windows\CurrentVersion\Run', $true)

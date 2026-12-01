@@ -6,14 +6,12 @@ $ErrorActionPreference = 'Stop'
 function Remove-Profile {
     param([int]$Purge)
     $ErrorActionPreference = 'Stop'
-    $local = [Environment]::GetFolderPath('LocalApplicationData')
     $registration = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\ALTRunNext_is1'
     $installDir = Get-ItemPropertyValue -LiteralPath $registration -Name InstallLocation
     $exe = Join-Path $installDir 'ALTRunNext.exe'
-    $legacyDir = Join-Path $local 'ALTRunNext'
-    $datasets = @((Join-Path $installDir 'shortcuts.tsv'), (Join-Path $legacyDir 'shortcuts.tsv'))
-    $commands = @($datasets | ForEach-Object { '"{0}" --enable-launch --data "{1}"' -f $exe, $_ })
-    $arguments = @($datasets | ForEach-Object { '--enable-launch --data "{0}" --add' -f $_ })
+    $data = Join-Path $installDir 'shortcuts.tsv'
+    $arguments = '--enable-launch --data "{0}"' -f $data
+    $command = '"{0}" {1}' -f $exe, $arguments
 
     $run = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey(
         'Software\Microsoft\Windows\CurrentVersion\Run', $true)
@@ -21,7 +19,7 @@ function Remove-Profile {
         try {
             foreach ($name in $run.GetValueNames()) {
                 if ($name -match '^ALTRunNext-[0-9a-f]{16}$' -and
-                    $run.GetValue($name) -in $commands) {
+                    $run.GetValue($name) -eq $command) {
                     $run.DeleteValue($name)
                 }
             }
@@ -31,7 +29,7 @@ function Remove-Profile {
         $linkPath = Join-Path ([Environment]::GetFolderPath('SendTo')) $name
         if (![IO.File]::Exists($linkPath)) { continue }
         $link = (New-Object -ComObject WScript.Shell).CreateShortcut($linkPath)
-        if ($link.TargetPath -eq $exe -and $link.Arguments -in $arguments) {
+        if ($link.TargetPath -eq $exe -and $link.Arguments -eq "$arguments --add") {
             [IO.File]::Delete($linkPath)
         }
     }
@@ -48,26 +46,19 @@ function Remove-Profile {
     }
 
     $scratch = Join-Path $installDir '.altrun-storage'
-    foreach ($profile in $scratch, $legacyDir) {
-        if (![IO.Directory]::Exists($profile) -or
-            ([IO.File]::GetAttributes($profile) -band [IO.FileAttributes]::ReparsePoint)) { continue }
-        $id = 'item-[0-9a-f]+-[0-9a-f]+-[0-9a-f]+'
-        foreach ($directory in [IO.Directory]::GetDirectories($profile)) {
-            $name = [IO.Path]::GetFileName($directory)
-            if ($name -match "^altrun-media-$id$") {
-                Remove-OwnedFiles $directory '^(background\.bin|notify\.wav)$'
-            } elseif ($name -eq 'shortcuts.tsv.restore' -or $name -match "^\.altrun-restore-finished-$id$") {
-                Remove-OwnedFiles $directory '^((old|absent|pending|next)-[0-2]|prepared|committed|media)$'
-            }
-        }
-        $owned = "^shortcuts\.(tsv|settings\.ini|state\.tsv)(\.bak)?$|^ALTRunNext-before-restore-$id\.zip$"
-        $temp = "^\.altrun-write-$id$|^shortcuts\.(stage-$id|altrun-tmp-\d+-\d+)$"
-        if ($profile -eq $scratch) {
-            Remove-OwnedFiles $profile ($owned + '|' + $temp + '|^(profile\.lock|initialized|write-finished|shortcuts\.(tsv|settings\.ini|state\.tsv)\.pending)$') -KeepDirectory
-        } else {
-            Remove-OwnedFiles $profile ($owned + '|' + $temp)
+    if (![IO.Directory]::Exists($scratch) -or
+        ([IO.File]::GetAttributes($scratch) -band [IO.FileAttributes]::ReparsePoint)) { return }
+    $id = 'item-[0-9a-f]+-[0-9a-f]+-[0-9a-f]+'
+    foreach ($directory in [IO.Directory]::GetDirectories($scratch)) {
+        $name = [IO.Path]::GetFileName($directory)
+        if ($name -match "^altrun-media-$id$") {
+            Remove-OwnedFiles $directory '^(background\.bin|notify\.wav)$'
+        } elseif ($name -eq 'shortcuts.tsv.restore' -or $name -match "^\.altrun-restore-finished-$id$") {
+            Remove-OwnedFiles $directory '^((old|absent|pending|next)-[0-2]|prepared|committed|media)$'
         }
     }
+    Remove-OwnedFiles $scratch ("^ALTRunNext-before-restore-$id\.zip$|^\.altrun-write-$id$" +
+        '|^(profile\.lock|initialized|write-finished|shortcuts\.(tsv|settings\.ini|state\.tsv)\.pending)$') -KeepDirectory
 }
 
 $result = Invoke-DesktopUser ${function:Remove-Profile} ([int]$PurgeProfile)

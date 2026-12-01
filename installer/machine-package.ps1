@@ -14,7 +14,7 @@ $install = $Mode -eq 'Install'
 $dir = [IO.Path]::GetFullPath($Directory).TrimEnd('\')
 $arp = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\ALTRunNext_is1'
 $exe = Join-Path $dir 'ALTRunNext.exe'
-$marker = Join-Path $dir 'ALTRunNext.installed'
+$obsoleteMarker = Join-Path $dir 'ALTRunNext.installed'
 $storageDir = Join-Path $dir '.altrun-storage'
 $profileNames = @('shortcuts.tsv','shortcuts.settings.ini','shortcuts.state.tsv')
 $uninstaller = Join-Path $dir 'Uninstall.exe'
@@ -109,7 +109,7 @@ try {
     Assert-PlainPath $storageDir
     if ($registered) {
         if (!$registered.InstallLocation -or $dir -ne $registered.InstallLocation.TrimEnd('\') -or
-            ![IO.File]::Exists($marker)) { exit 3 }
+            !$registered.UninstallString -or $registered.UninstallString.Trim('"') -ne $uninstaller) { exit 3 }
     } elseif (!$install) {
         exit 3
     } elseif ([IO.Directory]::Exists($dir)) {
@@ -125,13 +125,11 @@ try {
     }
     & $probe '--check-target' $exe
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
-    $files = @(Get-Content -LiteralPath (Join-Path $PSScriptRoot 'files.txt')) + @('ALTRunNext.installed','Uninstall.exe')
+    $files = @(Get-Content -LiteralPath (Join-Path $PSScriptRoot 'files.txt')) + @('Uninstall.exe')
     $languageDir = Join-Path $dir 'languages'
     Assert-PlainPath $languageDir
-    $legacy = $registered -and $registered.UninstallString -and
-        $registered.UninstallString.Trim('"') -eq (Join-Path $dir 'unins000.exe')
-    if ($legacy -and [IO.File]::Exists($uninstaller)) { exit 3 }
     try {
+        Update-File $obsoleteMarker
         if ($install) {
             $null = [IO.Directory]::CreateDirectory($languageDir)
             Initialize-Profile
@@ -139,9 +137,6 @@ try {
             if (!$registered) {
                 if ($Options -band 1) { Update-Shortcut $startLink $true }
                 if ($Options -band 2) { Update-Shortcut $desktopLink $true }
-            }
-            if ($legacy) {
-                foreach ($ext in 'exe','dat','msg') { Update-File (Join-Path $dir "unins000.$ext") }
             }
             $values = @{
                 DisplayName='ALTRunNext'; DisplayVersion=$Version; Publisher='weimeng54'

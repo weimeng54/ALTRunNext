@@ -433,7 +433,7 @@ mod tests {
         let root = std::env::temp_dir().join(crate::library::new_id());
         let storage = root.join(".altrun-storage");
         fs::create_dir_all(&storage).unwrap();
-        fs::write(root.join("ALTRunNext.installed"), []).unwrap();
+        crate::installed_profile::set_test_directory(&root);
         let data = root.join("shortcuts.tsv");
         let source = root.join("source.tsv");
         let shortcuts = b"np\tNotepad\tnotepad.exe\t0\n";
