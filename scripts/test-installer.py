@@ -231,6 +231,7 @@ def check_post_install_launch(directory, expected):
     # A hosted service session may not expose the desktop user's HWND. Verify
     # the actual launched image by full path and stop only the test instance.
     command = """
+        $ErrorActionPreference = 'Stop'
         $until = [DateTime]::UtcNow.AddSeconds(8)
         do {
             $app = Get-Process ALTRunNext -ErrorAction SilentlyContinue | Where-Object Path -eq $env:TEST_EXE
@@ -270,7 +271,9 @@ def check_post_install_launch(directory, expected):
         }
         exit 0
     """
-    result = subprocess.run(["pwsh", "-NoProfile", "-Command", command], env={
+    # Match the installer host. Its user-session helper launches powershell.exe
+    # from $PSHOME in the scheduled task.
+    result = subprocess.run(["powershell.exe", "-NoProfile", "-Command", command], env={
         **os.environ, "TEST_EXE": str(directory / "ALTRunNext.exe"), "EXPECT_OPEN": str(int(expected)),
     })
     require(result.returncode == (10 if expected else 0),
