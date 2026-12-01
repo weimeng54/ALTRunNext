@@ -260,7 +260,9 @@ fn consecutive_delete_keys_keep_focus_in_the_manager_list() {
             );
         }
     }
-    let entries = altrun_probe::library::Snapshot::open(&path).unwrap().entries;
+    let entries = altrun_probe::library::Snapshot::open(&path)
+        .unwrap()
+        .entries;
     assert_eq!(entries[0].alias, "three");
 }
 
