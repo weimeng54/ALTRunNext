@@ -242,7 +242,7 @@
     "ui.import_launch_items_title": "실행 항목 가져오기",
     "ui.import_preview_failed": "가져오기 미리 보기를 열 수 없습니다.",
     "ui.import_ready": "가져올 수 있음",
-    "ui.import_replace_items": "모든 실행 항목 바꾸기",
+    "ui.import_replace_items": "모두 바꾸기",
     "ui.import_replace_mode": "현재 목록 바꾸기",
     "ui.import_replace_summary": "현재 {existing}개를 {count}개로 바꾸고 {skipped}개를 건너뜁니다.",
     "ui.import_replaced": "실행 목록을 {count}개 항목으로 바꿨습니다.",

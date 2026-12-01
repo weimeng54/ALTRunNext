@@ -10,7 +10,11 @@ use std::process::Command;
 use windows_sys::Win32::{
     Foundation::POINT,
     Graphics::Gdi::*,
-    UI::{Input::KeyboardAndMouse::{VK_DELETE, VK_RETURN}, Controls::LVM_GETITEMCOUNT, WindowsAndMessaging::*},
+    UI::{
+        Controls::LVM_GETITEMCOUNT,
+        Input::KeyboardAndMouse::{VK_DELETE, VK_RETURN},
+        WindowsAndMessaging::*,
+    },
 };
 
 fn assert_surface(dialog: windows_sys::Win32::Foundation::HWND, expected: u32) {
@@ -196,6 +200,9 @@ fn send_to_add_dialog_saves_a_batch_without_overwriting_an_existing_alias() {
         assert_eq!(Snapshot::open(&data).unwrap().entries.len(), 4);
         command(launcher, 18003);
         wait(|| IsWindowVisible(manager) != 0);
-        assert_eq!(SendMessageW(GetDlgItem(manager, 2101), LVM_GETITEMCOUNT, 0, 0), 4);
+        assert_eq!(
+            SendMessageW(GetDlgItem(manager, 2101), LVM_GETITEMCOUNT, 0, 0),
+            4
+        );
     }
 }

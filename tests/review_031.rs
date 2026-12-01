@@ -827,7 +827,11 @@ fn windows_031_management_and_import_previews() {
         press(report, VK_RETURN);
         choose_file(pid, &available);
         wait(|| text(cmd).contains("existing file.txt"));
-        assert!(std::fs::read_to_string(&data).unwrap().contains("existing file.txt"));
+        assert!(
+            std::fs::read_to_string(&data)
+                .unwrap()
+                .contains("existing file.txt")
+        );
         native_snapshot::save(manager, &format!("031-path-repair-{theme}-{scale}"));
 
         begin(manager, 2129);
@@ -844,7 +848,10 @@ fn windows_031_management_and_import_previews() {
         press(preview, VK_RETURN);
         wait(|| count(list) == 3);
         assert_eq!(
-            altrun_probe::library::Snapshot::open(&data).unwrap().entries.len(),
+            altrun_probe::library::Snapshot::open(&data)
+                .unwrap()
+                .entries
+                .len(),
             3
         );
 

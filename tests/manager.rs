@@ -429,14 +429,20 @@ fn management_commits_confirmed_edits_and_refreshes_resident_search() {
             set(GetDlgItem(dialog, 3102), "新添加的快捷项");
             set(GetDlgItem(dialog, 3103), "https://example.com/?q={%p}");
             assert_eq!(
-                altrun_probe::library::Snapshot::open(&path).unwrap().entries.len(),
+                altrun_probe::library::Snapshot::open(&path)
+                    .unwrap()
+                    .entries
+                    .len(),
                 2
             );
             SendMessageW(dialog, WM_COMMAND, if accept { 1 } else { 2 }, 0);
             wait(|| IsWindow(dialog) == 0 && IsWindowEnabled(manager) != 0);
         }
         assert_eq!(
-            altrun_probe::library::Snapshot::open(&path).unwrap().entries.len(),
+            altrun_probe::library::Snapshot::open(&path)
+                .unwrap()
+                .entries
+                .len(),
             3
         );
         assert_ne!(IsWindowVisible(parameter_type), 0);
@@ -473,12 +479,24 @@ fn management_commits_confirmed_edits_and_refreshes_resident_search() {
             2
         );
         assert_eq!(
-            altrun_probe::library::Snapshot::open(&path).unwrap().entries.len(),
+            altrun_probe::library::Snapshot::open(&path)
+                .unwrap()
+                .entries
+                .len(),
             2
         );
         wait(|| SendMessageW(list, LB_GETCOUNT, 0, 0) == 0);
+        let name = GetDlgItem(manager, 2103);
+        set(name, "Committed on close");
         SendMessageW(manager, WM_COMMAND, 2114, 0);
         wait(|| IsWindow(manager) == 0);
+        let snapshot = altrun_probe::library::Snapshot::open(&path).unwrap();
+        assert!(
+            snapshot
+                .entries
+                .iter()
+                .any(|entry| entry.name == "Committed on close")
+        );
         SendMessageW(root, WM_COMMAND, 18003, 0);
         wait(|| {
             manager = window("ALTRun.Native.ShortcutManager", pid);
@@ -538,7 +556,7 @@ fn shortcut_table_preserves_theme_and_selection_when_resized() {
             let list = GetDlgItem(manager, 2101);
             let header = SendMessageW(list, LVM_GETHEADER, 0, 0) as HWND;
             let alias = GetDlgItem(manager, 2102);
-                assert_eq!(selected(list), 0);
+            assert_eq!(selected(list), 0);
             assert_eq!(read(alias), "codex-plus-plus-manager");
             assert!(GetDlgItem(manager, 2113).is_null());
             let width = SendMessageW(list, LVM_GETCOLUMNWIDTH, 0, 0);
@@ -645,9 +663,10 @@ fn edit_command_targets_the_selected_id_after_an_immediate_edit() {
         set(command, "notepad.exe --enter");
         PostMessageW(command, WM_KEYDOWN, VK_RETURN as usize, 0);
         wait(|| {
-            altrun_probe::library::Snapshot::open(&data)
-                .is_ok_and(|snapshot| snapshot.entries[0].command == "notepad.exe --enter"
-                    && snapshot.entries[1].command == "calc.exe")
+            altrun_probe::library::Snapshot::open(&data).is_ok_and(|snapshot| {
+                snapshot.entries[0].command == "notepad.exe --enter"
+                    && snapshot.entries[1].command == "calc.exe"
+            })
         });
     }
 }

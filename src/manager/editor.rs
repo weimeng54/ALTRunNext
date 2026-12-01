@@ -160,7 +160,9 @@ pub(super) fn refresh_list_rows() {
             selected,
             s.dpi,
             s.filter_hint,
-            !s.query.trim().is_empty() && s.file.entries.get(s.selected).is_some() && selected.is_none(),
+            !s.query.trim().is_empty()
+                && s.file.entries.get(s.selected).is_some()
+                && selected.is_none(),
         )
     });
     report::replace_rows(
@@ -193,7 +195,8 @@ pub(super) fn show_selected_in_list() {
         let state = c.borrow();
         let s = state.as_ref().unwrap();
         let query = s.query.trim().to_lowercase();
-        s.file.entries
+        s.file
+            .entries
             .get(s.selected)
             .is_some_and(|entry| !view::matches_filter(entry, &query))
             .then_some(s.filter)
@@ -228,11 +231,12 @@ pub(super) fn confirm_alias(hwnd: HWND, entry: &Entry) -> bool {
         let state = c.borrow();
         let s = state.as_ref().unwrap();
         let alias = entry.alias.trim().to_lowercase();
-        !alias.is_empty() && s.file.entries.iter().any(|other| {
-            other.kind == library::EntryKind::Command
-                && other.id != entry.id
-                && other.alias.trim().to_lowercase() == alias
-        })
+        !alias.is_empty()
+            && s.file.entries.iter().any(|other| {
+                other.kind == library::EntryKind::Command
+                    && other.id != entry.id
+                    && other.alias.trim().to_lowercase() == alias
+            })
     });
     if !duplicate {
         return true;
@@ -282,7 +286,9 @@ pub(super) fn commit_fields(hwnd: HWND, changed: usize) {
             let checked = unsafe { SendMessageW(toggle, BM_GETCHECK, 0, 0) != 0 };
             if checked {
                 entry.param_type = PARAMETER_CHOICES[parameter_choice(&entry)].0;
-            } else if entry.open_target.is_none() && altrun_probe::launch::has_parameter(&entry.command) {
+            } else if entry.open_target.is_none()
+                && altrun_probe::launch::has_parameter(&entry.command)
+            {
                 sync_parameter_controls(Some(&previous), toggle, kind);
                 status("ui.remove_the_parameter_placeholder_from_the_command", true);
                 return;
@@ -339,7 +345,8 @@ pub(super) fn publish_selection() {
         let s = s.as_ref().unwrap();
         (
             s.parent,
-            s.file.entries
+            s.file
+                .entries
                 .get(s.selected)
                 .map(|e| e.id.clone())
                 .unwrap_or_default(),

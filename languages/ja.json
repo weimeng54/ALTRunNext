@@ -242,7 +242,7 @@
     "ui.import_launch_items_title": "起動項目をインポート",
     "ui.import_preview_failed": "インポートのプレビューを開けませんでした。",
     "ui.import_ready": "インポート可能",
-    "ui.import_replace_items": "すべての起動項目を置き換える",
+    "ui.import_replace_items": "すべて置き換える",
     "ui.import_replace_mode": "現在の一覧を置き換え",
     "ui.import_replace_summary": "現在の {existing} 件を {count} 件で置き換え、{skipped} 件をスキップします。",
     "ui.import_replaced": "起動リストを {count} 件の項目に置き換えました。",

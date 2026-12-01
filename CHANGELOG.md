@@ -33,7 +33,7 @@
   Manage launch items saves edits on Enter or focus loss and applies adds, imports, and deletions on confirmation. Close is the sole button at the far right, and Del works in the launcher while the manager is open.
 - 保存设置、启动项或使用记录时不再生成 `.bak` 文件。需要备份时，可在「备份与恢复」中创建 ZIP。\
   Saving settings, launch items or usage history no longer creates `.bak` files. Use Backup and restore to create a ZIP backup.
-- 从托盘退出时会等待设置写入完成，。\
+- 从托盘退出时会等待设置写入完成。\
   Exiting from the tray waits for pending settings writes.
 
 ### 修复 / Fixed

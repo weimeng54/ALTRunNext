@@ -292,8 +292,7 @@ pub(crate) fn finish_parameter(hwnd: HWND, result: Result<(), String>) {
 }
 
 pub fn confirm(owner: HWND, title: &str, message: &str) -> bool {
-    open(owner, title, Some(message), None, Options::default())
-        .is_some()
+    open(owner, title, Some(message), None, Options::default()).is_some()
 }
 
 pub(crate) fn notice(owner: HWND, title: &str, message: &str) {
@@ -310,8 +309,7 @@ pub(crate) fn notice(owner: HWND, title: &str, message: &str) {
 }
 
 pub fn report(owner: HWND, title: &str, report: Report) -> bool {
-    open(owner, title, Some(""), Some(report), Options::default())
-        .is_some()
+    open(owner, title, Some(""), Some(report), Options::default()).is_some()
 }
 
 pub fn confirm_details(

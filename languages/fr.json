@@ -242,7 +242,7 @@
     "ui.import_launch_items_title": "Importer des éléments de lancement",
     "ui.import_preview_failed": "Impossible d’ouvrir l’aperçu de l’importation.",
     "ui.import_ready": "Prêt",
-    "ui.import_replace_items": "Remplacer tous les éléments",
+    "ui.import_replace_items": "Tout remplacer",
     "ui.import_replace_mode": "Remplacer la liste actuelle",
     "ui.import_replace_summary": "Remplacer {existing} éléments par {count} et en ignorer {skipped}.",
     "ui.import_replaced": "La liste de lancement a été remplacée par {count} éléments.",

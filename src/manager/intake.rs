@@ -98,7 +98,10 @@ fn save_intake(_: HWND, additions: &[Entry]) -> Result<(), (usize, String)> {
             return Err((index, "ui.enter_a_shortcut_keyword".into()));
         }
         if !aliases.insert(entry.alias.to_lowercase()) {
-            return Err((index, "ui.this_shortcut_keyword_is_taken_choose_another".into()));
+            return Err((
+                index,
+                "ui.this_shortcut_keyword_is_taken_choose_another".into(),
+            ));
         }
     }
     apply_additions(additions)
@@ -111,7 +114,9 @@ pub(super) fn add_paths(hwnd: HWND, paths: Vec<PathBuf>) {
         .collect::<Result<Vec<_>, _>>();
     let launch_enabled = EDITOR.with(|c| c.borrow().as_ref().unwrap().launch_enabled);
     match entries {
-        Ok(entries) => crate::shortcut_intake::open(hwnd, entries, launch_enabled, false, save_intake),
+        Ok(entries) => {
+            crate::shortcut_intake::open(hwnd, entries, launch_enabled, false, save_intake)
+        }
         Err(error) => status(&error, true),
     }
 }

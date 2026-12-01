@@ -242,7 +242,7 @@
     "ui.import_launch_items_title": "Starteinträge importieren",
     "ui.import_preview_failed": "Die Importvorschau konnte nicht geöffnet werden.",
     "ui.import_ready": "Bereit",
-    "ui.import_replace_items": "Alle Starteinträge ersetzen",
+    "ui.import_replace_items": "Alle ersetzen",
     "ui.import_replace_mode": "Aktuelle Liste ersetzen",
     "ui.import_replace_summary": "{existing} Einträge durch {count} ersetzen · {skipped} überspringen.",
     "ui.import_replaced": "Die Startliste enthält jetzt {count} neue Einträge.",

@@ -242,7 +242,7 @@
     "ui.import_launch_items_title": "Importar elementos de inicio",
     "ui.import_preview_failed": "No se pudo abrir la vista previa de la importación.",
     "ui.import_ready": "Listo",
-    "ui.import_replace_items": "Reemplazar todos los elementos",
+    "ui.import_replace_items": "Reemplazar todo",
     "ui.import_replace_mode": "Reemplazar la lista actual",
     "ui.import_replace_summary": "Se reemplazarán {existing} elementos por {count} y se omitirán {skipped}.",
     "ui.import_replaced": "Se sustituyó la lista de inicio por {count} elementos.",

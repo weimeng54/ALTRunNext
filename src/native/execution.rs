@@ -40,7 +40,8 @@ pub(super) fn delete_selected_command(hwnd: HWND) {
     if delay > 0 {
         unsafe { SetTimer(hwnd, AUTO_HIDE, delay as u32 * 1000, None) };
     }
-    if confirmed && !RESTORING_BACKUP.get()
+    if confirmed
+        && !RESTORING_BACKUP.get()
         && let Err(error) = crate::manager::remove_from_launcher(&path, &entry, &sender, hwnd)
     {
         show_inline_error(&error);

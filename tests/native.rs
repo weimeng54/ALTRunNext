@@ -447,10 +447,8 @@ fn clicking_a_result_keeps_the_search_input_ready_for_typing() {
             SendMessageW(edit, WM_KEYDOWN, 13, 0);
             let deadline = Instant::now() + Duration::from_secs(8);
             loop {
-                let dialog = FindWindowW(
-                    wide("ALTRun.Native.AddShortcut").as_ptr(),
-                    std::ptr::null(),
-                );
+                let dialog =
+                    FindWindowW(wide("ALTRun.Native.AddShortcut").as_ptr(), std::ptr::null());
                 let mut alias = [0_u16; 64];
                 let len = SendMessageW(
                     GetDlgItem(dialog, 3101),

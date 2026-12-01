@@ -95,7 +95,9 @@ pub(super) fn reload() {
     let selection_kept = EDITOR.with(|editor| {
         let mut editor = editor.borrow_mut();
         let s = editor.as_mut().unwrap();
-        let index = selected.as_ref().and_then(|entry| index_of(&file.entries, &entry.id));
+        let index = selected
+            .as_ref()
+            .and_then(|entry| index_of(&file.entries, &entry.id));
         s.selected = index.unwrap_or_else(|| s.selected.min(file.entries.len().saturating_sub(1)));
         let selection_kept = selected.as_ref() == file.entries.get(s.selected);
         s.file = file;

@@ -183,7 +183,10 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
                 EDITOR.with(|c| {
                     let state = c.borrow();
                     let s = state.as_ref().unwrap();
-                    let Some(entry) = s.view.get(d.itemID as usize).and_then(|&i| s.file.entries.get(i))
+                    let Some(entry) = s
+                        .view
+                        .get(d.itemID as usize)
+                        .and_then(|&i| s.file.entries.get(i))
                     else {
                         return;
                     };
@@ -330,7 +333,7 @@ pub(super) fn run(
                 kind,
                 ask_parameter,
                 status,
-                    delete,
+                delete,
                 font,
                 heading,
                 caption,
@@ -343,7 +346,12 @@ pub(super) fn run(
         EDITOR.with(|c| {
             let mut s = c.borrow_mut();
             let s = s.as_mut().unwrap();
-            if let Some(index) = s.file.entries.iter().position(|e| e.id == remembered.selected) {
+            if let Some(index) = s
+                .file
+                .entries
+                .iter()
+                .position(|e| e.id == remembered.selected)
+            {
                 s.selected = index;
             }
         });
@@ -365,7 +373,9 @@ pub(super) fn run(
                 let control = GetKeyState(VK_CONTROL as i32) < 0;
                 let focus = GetFocus();
                 if message.wParam as u16 == VK_RETURN
-                    && [ALIAS, NAME, COMMAND].iter().any(|&id| focus == GetDlgItem(hwnd, id as i32))
+                    && [ALIAS, NAME, COMMAND]
+                        .iter()
+                        .any(|&id| focus == GetDlgItem(hwnd, id as i32))
                     && !crate::search_ime::is_composing(focus)
                 {
                     commit_fields(hwnd, GetDlgCtrlID(focus) as usize);

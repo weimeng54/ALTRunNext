@@ -375,7 +375,10 @@ unsafe extern "system" fn procedure(hwnd: HWND, message: u32, w: WPARAM, l: LPAR
                             let entry = &entries[0];
                             if entry.alias.is_empty() || entry.command.trim().is_empty() {
                                 status(hwnd, "ui.an_alias_and_a_command_are_required");
-                                SetFocus(get(hwnd, if entry.alias.is_empty() { ALIAS } else { PATH }));
+                                SetFocus(get(
+                                    hwnd,
+                                    if entry.alias.is_empty() { ALIAS } else { PATH },
+                                ));
                                 return 0;
                             }
                         }
@@ -410,7 +413,13 @@ unsafe extern "system" fn procedure(hwnd: HWND, message: u32, w: WPARAM, l: LPAR
     }
 }
 
-pub fn open(owner: HWND, entries: Vec<Entry>, launch_enabled: bool, command_editable: bool, save: Save) {
+pub fn open(
+    owner: HWND,
+    entries: Vec<Entry>,
+    launch_enabled: bool,
+    command_editable: bool,
+    save: Save,
+) {
     if entries.is_empty() {
         return;
     }
@@ -545,12 +554,26 @@ pub fn open(owner: HWND, entries: Vec<Entry>, launch_enabled: bool, command_edit
         for (caption, id, x, y, w) in [
             ("ui.alias", ALIAS, MARGIN, field_top, half),
             ("ui.name", NAME, width - MARGIN - half, field_top, half),
-            (if command_editable { "ui.command_label" } else { "ui.target_path" }, PATH, MARGIN, field_top + 67, full),
+            (
+                if command_editable {
+                    "ui.command_label"
+                } else {
+                    "ui.target_path"
+                },
+                PATH,
+                MARGIN,
+                field_top + 67,
+                full,
+            ),
         ] {
             control("STATIC", caption, 0, (x, y, w, 20), label_style);
             let style = WS_TABSTOP
                 | ES_AUTOHSCROLL as u32
-                | if id == PATH && !command_editable { ES_READONLY as u32 } else { 0 };
+                | if id == PATH && !command_editable {
+                    ES_READONLY as u32
+                } else {
+                    0
+                };
             ui::style_edit_with_colours(
                 control("EDIT", "", id, (x, y + 22, w, 34), style),
                 dpi,
