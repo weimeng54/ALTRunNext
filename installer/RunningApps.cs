@@ -11,7 +11,7 @@ using System.Security.Principal;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
 
-// Read-only probe. The NSIS page and the final installation transaction use the same exit codes.
+// The NSIS page and the final installation transaction use the same process check.
 internal static class RunningApps {
     private const int Busy = 32;
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
@@ -106,9 +106,17 @@ internal static class RunningApps {
         }
     }
 
+    [STAThread]
     private static int Main(string[] args) {
         try {
             if (args[0] == "--check-target") return IsLocked(args[1], FileAccess.ReadWrite) ? Busy : 0;
+            if (args[0] == "--open-installed") {
+                using (var self = Process.GetCurrentProcess()) {
+                    int session = self.SessionId;
+                    DesktopLaunch.Open(Path.GetFullPath(args[1]), session, DesktopUser(session));
+                }
+                return 0;
+            }
             var paths = new List<string>(Blockers(Path.GetFullPath(args[0])));
             if (args.Length == 2 && paths.Count > 0) {
                 string list = String.Join(Environment.NewLine, paths);

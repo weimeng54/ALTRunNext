@@ -11,8 +11,9 @@ $root = Split-Path $PSScriptRoot
 $tools = Join-Path $root 'target/nsis-tools'
 $null = New-Item -ItemType Directory -Force $tools
 $probeCompiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-& $probeCompiler /nologo /optimize+ /target:exe "/out:$tools\RunningApps.exe" (Join-Path $root 'installer/RunningApps.cs')
-if ($LASTEXITCODE) { throw "Could not compile the installation process check" }
+$helperSources = @('RunningApps.cs', 'DesktopLaunch.cs') | ForEach-Object { Join-Path $root "installer/$_" }
+& $probeCompiler /nologo /optimize+ /target:exe /reference:Microsoft.CSharp.dll "/out:$tools\RunningApps.exe" @helperSources
+if ($LASTEXITCODE) { throw "Could not compile the installer helper" }
 
 function Get-PinnedFile($path, $hash, $urls) {
     if ((Test-Path -LiteralPath $path) -and (Get-FileHash -LiteralPath $path).Hash -eq $hash) { return }

@@ -2,7 +2,7 @@
 # Licensed under the MIT License. See LICENSE file in the project root for full license information.
 
 param(
-    [ValidateSet('Install','Remove','Open')][string]$Mode,
+    [ValidateSet('Install','Remove')][string]$Mode,
     [Parameter(Mandatory)][string]$Directory,
     [Parameter(Mandatory)][string]$Version,
     [ValidateSet(0,1)][int]$Purge = 0,
@@ -96,20 +96,6 @@ function Update-Shortcut([string]$path, [bool]$create) {
     $link.WorkingDirectory = $dir
     $link.Save()
     Update-File $path $stage
-}
-
-# The interactive user's token owns the Run value, Send to menu and launcher.
-function Open-InstalledApp {
-    $ErrorActionPreference = 'Stop'
-    $key = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\ALTRunNext_is1'
-    $app = Join-Path (Get-ItemPropertyValue -LiteralPath $key -Name InstallLocation) 'ALTRunNext.exe'
-    Start-Process -FilePath $app -ArgumentList '--show'
-}
-
-if ($Mode -eq 'Open') {
-    $result = Invoke-DesktopUser ${function:Open-InstalledApp} 0
-    if ($result -ne 0) { throw "Could not open ALTRunNext as the desktop user: $result" }
-    exit 0
 }
 
 $mutex = [Threading.Mutex]::new($false, 'Global\ALTRunNext.Package')

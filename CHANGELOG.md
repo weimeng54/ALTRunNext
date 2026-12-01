@@ -6,12 +6,10 @@
 
 ## [未发布 / Unreleased]
 
-## [1.0.0] - 2026-11-30
-
 ### 新增 / Added
 
-- 新增 Windows 安装版。安装前会列出仍在运行的 ALTRunNext，退出后自动继续。首次安装按所选选项接管便携版的登录时启动和「发送到」入口，可另选开始菜单和桌面快捷方式。覆盖升级沿用安装目录并保留启动项、设置和历史。卸载前会提示退出正在运行的程序，可选择清除个人数据。\
-  Added a Windows installer with options for shortcuts, launch at sign-in and Send to integration. Setup waits for running copies to exit and then continues automatically. First-time setup takes over portable sign-in and Send to entries according to your selections. Upgrades reuse the install location and preserve launch items, settings and history. The uninstaller prompts you to exit the running app before proceeding and offers an option to remove personal data.
+- 新增 Windows 安装版。安装前会列出仍在运行的 ALTRunNext，退出后自动继续。首次安装按所选选项接管便携版的登录时启动和「发送到」入口，可另选开始菜单和桌面快捷方式。勾选「安装完成后打开」时，向导先关闭，再以当前用户权限启动程序。覆盖升级沿用安装目录并保留启动项、设置和历史。卸载前会提示退出正在运行的程序，可选择清除数据。\
+  Added a Windows installer with options for shortcuts, launch at sign-in and Send to integration. Setup waits for running copies to exit and then continues automatically. First-time setup takes over portable sign-in and Send to entries according to your selections. If selected, the app opens with the desktop user's privileges after the wizard closes. Upgrades reuse the install location and preserve launch items, settings and history. The uninstaller prompts you to exit the running app before proceeding and offers an option to remove data.
 - 安装版与便携版都将启动项、设置和使用记录保存在 EXE 同级。安装版所有 Windows 账户共用这些文件，旧试装版数据会在首次使用时自动迁移。\
   Both distributions keep launch items, settings and usage history beside the executable. The installed copy shares these files across Windows accounts and migrates trial installer data on first use.
 - 在「字体与颜色」中可单独设置菜单字体和字号。\
@@ -249,8 +247,7 @@
 - 首次启动跟随 Windows 显示语言。内置英文和简体中文，便携包附带日语、韩语、法语、德语和西班牙语，并支持外置语言包。\
   The app follows the Windows display language on first launch. English and Simplified Chinese are built in. The portable ZIP includes Japanese, Korean, French, German, and Spanish, and the app supports external language packs.
 
-[未发布 / Unreleased]: https://github.com/weimeng54/ALTRunNext/compare/v1.0.0...main
-[1.0.0]: https://github.com/weimeng54/ALTRunNext/compare/v0.5.0...v1.0.0
+[未发布 / Unreleased]: https://github.com/weimeng54/ALTRunNext/compare/v0.5.0...main
 [0.5.0]: https://github.com/weimeng54/ALTRunNext/compare/v0.4.7...v0.5.0
 [0.4.7]: https://github.com/weimeng54/ALTRunNext/compare/v0.4.6...v0.4.7
 [0.4.6]: https://github.com/weimeng54/ALTRunNext/compare/v0.4.5...v0.4.6

@@ -237,13 +237,35 @@ def check_post_install_launch(directory, expected):
             if ($app -or $env:EXPECT_OPEN -eq '0') { break }
             Start-Sleep -Milliseconds 150
         } while ([DateTime]::UtcNow -lt $until)
-        if ($app) { $app | Stop-Process -Force; $app | Wait-Process; exit 10 }
+        if ($app) {
+            try {
+                Add-Type -Name ProcessToken -Namespace InstallerTest -MemberDefinition @'
+                [DllImport("advapi32.dll", SetLastError = true)]
+                public static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+                [DllImport("advapi32.dll", SetLastError = true)]
+                public static extern bool GetTokenInformation(IntPtr token, int info, out uint value, uint length, out uint size);
+                [DllImport("kernel32.dll")]
+                public static extern bool CloseHandle(IntPtr handle);
+'@
+                $token = [IntPtr]::Zero
+                if (![InstallerTest.ProcessToken]::OpenProcessToken($app.Handle, 8, [ref]$token)) { exit 11 }
+                try {
+                    [uint32]$elevated = 0
+                    [uint32]$size = 0
+                    if (![InstallerTest.ProcessToken]::GetTokenInformation($token, 20, [ref]$elevated, 4, [ref]$size)) { exit 11 }
+                    if ($elevated) { exit 12 }
+                } finally { [void][InstallerTest.ProcessToken]::CloseHandle($token) }
+            } finally { $app | Stop-Process -Force; $app | Wait-Process }
+            if (Get-ScheduledTask -TaskName 'ALTRunNext-Open-*' -ErrorAction SilentlyContinue) { exit 13 }
+            exit 10
+        }
         exit 0
     """
     result = subprocess.run(["pwsh", "-NoProfile", "-Command", command], env={
         **os.environ, "TEST_EXE": str(directory / "ALTRunNext.exe"), "EXPECT_OPEN": str(int(expected)),
     })
-    require(result.returncode == (10 if expected else 0), f"Post-install launch matched selection ({expected})")
+    require(result.returncode == (10 if expected else 0),
+            f"Post-install launch matched selection ({expected}) and ran without elevation (exit {result.returncode})")
 
 
 if __name__ == "__main__":

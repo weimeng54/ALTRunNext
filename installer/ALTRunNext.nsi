@@ -56,6 +56,7 @@ LangString Failed ${LANG_SIMPCHINESE} "操作未能完成。"
 
 Var Purge
 Var Check
+Var OpenAfterClose
 !include "install-options.nsh"
 !include "running-apps.nsh"
 Function .onInit
@@ -161,10 +162,13 @@ FunctionEnd
 !macroend
 
 Function .onInstSuccess
-    IntOp $0 $Options & 16
-    ${If} $0 != 0
+    IntOp $OpenAfterClose $Options & 16
+FunctionEnd
+
+Function .onGUIEnd
+    ${If} $OpenAfterClose == 16
     ${AndIfNot} ${Silent}
-        nsExec::ExecToStack '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "${PACKAGE_WORK}\machine-package.ps1" -Mode Open -Directory "$INSTDIR\." -Version "${VERSION}"'
+        nsExec::ExecToStack '"${PACKAGE_WORK}\RunningApps.exe" --open-installed "$INSTDIR\ALTRunNext.exe"'
         Pop $0
         Pop $1
         ${If} $0 != 0
