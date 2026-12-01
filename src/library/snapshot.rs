@@ -50,7 +50,7 @@ impl Snapshot {
             Err(e) => return Err(crate::localization::io_reason(e)),
         };
         if current != self.original {
-            return Err("ui.the_data_file_changed_outside_altrunnext_keep".into());
+            return Err("ui.launch_items_changed_on_disk".into());
         }
         #[cfg(windows)]
         if let Some(guard) = installed {

@@ -50,7 +50,7 @@ pub(super) fn launch_items(owner: HWND, active: &Path, rows: &[Entry]) {
         }
     }
     match library::serialize(rows).and_then(|text| file.save(&text)) {
-        Ok(()) => status("ui.shortcut_draft_exported", false),
+        Ok(()) => status("ui.launch_items_exported", false),
         Err(error) => status(&error, true),
     }
 }

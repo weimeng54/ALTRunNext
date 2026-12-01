@@ -45,15 +45,14 @@ pub(super) fn show_menu(
             if id == 0 {
                 style.separator(menu);
             } else {
-                let unavailable = (matches!(
+                let unavailable = matches!(
                     id,
                     ID_RUN_AS_ADMIN
                         | ID_COPY
                         | ID_EDIT_COMMAND
                         | ID_DELETE_COMMAND
                         | ID_OPEN_FOLDER
-                ) && !has_selection)
-                    || (id == ID_DELETE_COMMAND && crate::manager::is_open());
+                ) && !has_selection;
                 style.add(menu, id, label, false, unavailable);
             }
         }

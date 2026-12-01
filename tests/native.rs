@@ -447,21 +447,26 @@ fn clicking_a_result_keeps_the_search_input_ready_for_typing() {
             SendMessageW(edit, WM_KEYDOWN, 13, 0);
             let deadline = Instant::now() + Duration::from_secs(8);
             loop {
-                let manager = FindWindowW(
-                    wide("ALTRun.Native.ShortcutManager").as_ptr(),
+                let dialog = FindWindowW(
+                    wide("ALTRun.Native.AddShortcut").as_ptr(),
                     std::ptr::null(),
                 );
                 let mut alias = [0_u16; 64];
                 let len = SendMessageW(
-                    GetDlgItem(manager, 2102),
+                    GetDlgItem(dialog, 3101),
                     WM_GETTEXT,
                     alias.len(),
                     alias.as_mut_ptr() as isize,
                 );
                 if String::from_utf16_lossy(&alias[..len as usize]) == query {
+                    PostMessageW(dialog, WM_KEYDOWN, VK_ESCAPE as usize, 0);
+                    while IsWindow(dialog) != 0 {
+                        assert!(Instant::now() < deadline, "add dialog did not close");
+                        thread::sleep(Duration::from_millis(15));
+                    }
                     break;
                 }
-                assert!(Instant::now() < deadline, "new draft did not use the query");
+                assert!(Instant::now() < deadline, "new item did not use the query");
                 thread::sleep(Duration::from_millis(15));
             }
             let saved_items = std::fs::read_to_string(&data).unwrap();

@@ -10,7 +10,7 @@ use std::process::Command;
 use windows_sys::Win32::{
     Foundation::POINT,
     Graphics::Gdi::*,
-    UI::{Input::KeyboardAndMouse::VK_RETURN, WindowsAndMessaging::*},
+    UI::{Input::KeyboardAndMouse::{VK_DELETE, VK_RETURN}, Controls::LVM_GETITEMCOUNT, WindowsAndMessaging::*},
 };
 
 fn assert_surface(dialog: windows_sys::Win32::Foundation::HWND, expected: u32) {
@@ -173,4 +173,29 @@ fn send_to_add_dialog_saves_a_batch_without_overwriting_an_existing_alias() {
     assert!(entries[3].run_as_admin);
     assert!(!entries[4].run_as_admin);
     assert_eq!(entries[4].command, document.to_str().unwrap());
+    let pid = process.0.id();
+    let manager = window("ALTRun.Native.ShortcutManager", pid);
+    let launcher = window("ALTRun.Native.PerformanceProbe", pid);
+    assert!(!manager.is_null());
+    unsafe {
+        assert_eq!(IsWindowVisible(manager), 0);
+        command(launcher, 18012);
+        let search = GetDlgItem(launcher, 1001);
+        set(search, "notes");
+        wait(|| SendMessageW(GetDlgItem(launcher, 1002), LB_GETCOUNT, 0, 0) == 1);
+        PostMessageW(search, WM_KEYDOWN, VK_DELETE as usize, 0);
+        let mut confirm = std::ptr::null_mut();
+        wait(|| {
+            confirm = window("ALTRun.Native.Confirmation", pid);
+            !confirm.is_null() && IsWindowVisible(confirm) != 0
+        });
+        command(confirm, 1);
+        wait(|| SendMessageW(GetDlgItem(launcher, 1002), LB_GETCOUNT, 0, 0) == 0);
+        assert_eq!(IsWindowVisible(manager), 0);
+        assert!(file.is_file());
+        assert_eq!(Snapshot::open(&data).unwrap().entries.len(), 4);
+        command(launcher, 18003);
+        wait(|| IsWindowVisible(manager) != 0);
+        assert_eq!(SendMessageW(GetDlgItem(manager, 2101), LVM_GETITEMCOUNT, 0, 0), 4);
+    }
 }

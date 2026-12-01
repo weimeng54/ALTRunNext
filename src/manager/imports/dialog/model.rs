@@ -244,13 +244,13 @@ impl Model {
                             ("count", added),
                             ("skipped", skipped),
                         ],
-                        "ui.import_replace_draft",
+                        "ui.import_replace_items",
                     )
                 } else {
                     (
                         "ui.import_append_summary",
                         vec![("count", added), ("skipped", skipped)],
-                        "ui.import_append_draft",
+                        "ui.import_append_items",
                     )
                 };
                 let args = args

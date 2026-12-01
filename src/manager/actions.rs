@@ -16,24 +16,14 @@ fn change_open_with(hwnd: HWND, use_default: bool) {
             }
         }
     };
-    let changed = EDITOR.with(|c| {
-        let mut editor = c.borrow_mut();
-        let s = editor.as_mut().unwrap();
-        let Some(entry) = s.draft.get_mut(s.selected) else {
-            return false;
-        };
-        let Some(OpenTarget::Document(current)) = entry.open_target.as_mut() else {
-            return false;
-        };
-        if *current == program {
-            return false;
+    match commit::selected(|entry| {
+        if let Some(OpenTarget::Document(current)) = entry.open_target.as_mut() {
+            *current = program;
         }
-        *current = program;
-        true
-    });
-    if changed {
-        sync_fields();
-        pending_status("ui.unsaved_saving_updates_the_launcher_immediately");
+    }) {
+        Ok(true) => sync_fields(),
+        Ok(false) => {}
+        Err(error) => status(&error, true),
     }
 }
 
@@ -49,7 +39,7 @@ fn choose_command_target(hwnd: HWND) {
     let value = EDITOR.with(|c| {
         let state = c.borrow();
         let s = state.as_ref().unwrap();
-        let entry = s.draft.get(s.selected)?;
+        let entry = s.file.entries.get(s.selected)?;
         if entry.open_target.is_some() {
             Some(path.clone())
         } else {
@@ -67,6 +57,7 @@ fn choose_command_target(hwnd: HWND) {
         let end = value.encode_utf16().count();
         SendMessageW(field, EM_SETSEL, end, end as isize);
     }
+    commit_fields(hwnd, COMMAND);
 }
 
 pub(super) fn tool(hwnd: HWND, id: usize) {
@@ -80,42 +71,37 @@ pub(super) fn tool(hwnd: HWND, id: usize) {
         return;
     }
     if matches!(id, MOVE_UP | MOVE_DOWN) {
-        let moved = EDITOR.with(|c| {
-            let mut state = c.borrow_mut();
-            let s = state.as_mut().unwrap();
-            if s.sort != SORT_ORIGINAL {
-                return false;
+        let original_order = EDITOR.with(|c| c.borrow().as_ref().unwrap().sort == SORT_ORIGINAL);
+        if original_order {
+            match commit::change(|entries, selected| {
+                let next = if id == MOVE_UP {
+                    selected.checked_sub(1)
+                } else {
+                    Some(*selected + 1)
+                };
+                if let Some(next) = next.filter(|&next| next < entries.len()) {
+                    entries.swap(*selected, next);
+                    *selected = next;
+                }
+                Ok(())
+            }) {
+                Ok(true) => refresh_list(),
+                Ok(false) => {}
+                Err(error) => status(&error, true),
             }
-            let next = if id == MOVE_UP {
-                s.selected.checked_sub(1)
-            } else {
-                Some(s.selected + 1)
-            };
-            if let Some(next) = next.filter(|&next| next < s.draft.len()) {
-                s.draft.swap(s.selected, next);
-                s.selected = next;
-                true
-            } else {
-                false
-            }
-        });
-        if moved {
-            refresh_list_rows();
-            sync_fields();
-            pending_status("ui.order_changed_save_to_apply_it");
         }
         return;
     }
     if id == ADD_FILE || id == ADD_FOLDER {
         if let Some(path) = pick_path(hwnd, id == ADD_FOLDER) {
-            add_paths(vec![path]);
+            add_paths(hwnd, vec![path]);
         }
         return;
     }
     let (path, rows) = EDITOR.with(|c| {
         let s = c.borrow();
         let s = s.as_ref().unwrap();
-        (s.file.path.clone(), s.draft.clone())
+        (s.file.path.clone(), s.file.entries.clone())
     });
     let context = TEST_CONTEXT.lock().map(|c| c.clone()).unwrap_or_default();
     let base = if context.base_directory.is_empty() {
@@ -143,7 +129,7 @@ fn test_selected(hwnd: HWND) {
         let s = c.borrow();
         let s = s.as_ref().unwrap();
         (
-            s.draft.get(s.selected).cloned(),
+            s.file.entries.get(s.selected).cloned(),
             s.file
                 .path
                 .parent()
@@ -200,37 +186,36 @@ fn test_selected(hwnd: HWND) {
     });
 }
 
-pub(super) fn prepare_backup_restore(hwnd: HWND) -> Result<bool, &'static str> {
-    use crate::ui::dialogs::input::{Choice, choose};
-
+pub(super) fn prepare_backup_restore(hwnd: HWND) -> Result<(), &'static str> {
     if unsafe { IsWindowEnabled(hwnd) } == 0 || crate::shortcut_intake::is_open() {
         return Err("backup.close_manager");
     }
-    let dirty = || EDITOR.with(|c| c.borrow().as_ref().is_some_and(Editor::is_dirty));
-    if dirty() {
-        unsafe {
-            ShowWindow(hwnd, SW_SHOWNORMAL);
-            SetForegroundWindow(hwnd);
-        }
-        match choose(
-            hwnd,
-            "backup.unsaved_title",
-            "backup.unsaved_manager",
-            "backup.save_continue",
-            "backup.discard_continue",
-        ) {
-            Choice::Primary => {
-                save();
-                if dirty() {
-                    return Ok(false);
-                }
-            }
-            Choice::Alternate => {}
-            Choice::Cancel => return Ok(false),
+    unsafe { DestroyWindow(hwnd) };
+    Ok(())
+}
+
+fn delete_selected(hwnd: HWND) {
+    let entry = EDITOR.with(|c| {
+        let state = c.borrow();
+        let s = state.as_ref().unwrap();
+        s.file.entries.get(s.selected).cloned()
+    });
+    let Some(entry) = entry else {
+        return;
+    };
+    let label = format!("{} · {}", entry.alias, entry.name);
+    if crate::ui::dialogs::input::confirm_details(
+        hwnd,
+        "ui.delete",
+        move || crate::localization::message("ui.confirm_delete_command", &[("item", &label)]),
+        None,
+    ) {
+        match commit::change(|entries, _| commit::remove(entries, &entry)) {
+            Ok(true) => refresh_list(),
+            Ok(false) => {}
+            Err(error) => status(&error, true),
         }
     }
-    unsafe { DestroyWindow(hwnd) };
-    Ok(true)
 }
 
 pub(super) fn handle_command(hwnd: HWND, w: WPARAM) -> LRESULT {
@@ -241,11 +226,13 @@ pub(super) fn handle_command(hwnd: HWND, w: WPARAM) -> LRESULT {
         let value = text(field);
         EDITOR.with(|c| c.borrow_mut().as_mut().unwrap().query = value);
         refresh_list_rows();
-    } else if [ALIAS, NAME, COMMAND].contains(&id) && notification == EN_CHANGE as usize
+    } else if [ALIAS, NAME, COMMAND].contains(&id) && notification == EN_KILLFOCUS as usize
         || id == KIND && notification == CBN_SELCHANGE as usize
         || matches!(id, ASK_PARAMETER | RUN_AS_ADMIN) && notification == BN_CLICKED as usize
     {
-        update_draft(id);
+        if !crate::search_ime::is_composing(unsafe { GetDlgItem(hwnd, id as i32) }) {
+            commit_fields(hwnd, id);
+        }
     } else if notification == BN_CLICKED as usize {
         match id {
             CAPTION_CLOSE => unsafe {
@@ -254,63 +241,8 @@ pub(super) fn handle_command(hwnd: HWND, w: WPARAM) -> LRESULT {
             NEW_MENU | TOOLS_MENU => popup(hwnd, id, None),
             OPEN_WITH | OPEN_DEFAULT => change_open_with(hwnd, id == OPEN_DEFAULT),
             CHOOSE_TARGET => choose_command_target(hwnd),
-            ADD => {
-                EDITOR.with(|c| {
-                    let mut state = c.borrow_mut();
-                    let s = state.as_mut().unwrap();
-                    s.draft.push(Entry {
-                        alias: String::new(),
-                        name: String::new(),
-                        command: String::new(),
-                        frequency: 0,
-                        param_type: ParamType::None,
-                        id: library::new_id(),
-                        working_directory: String::new(),
-                        open_target: None,
-                        run_as_admin: false,
-                        kind: library::EntryKind::Command,
-                    });
-                    s.selected = s.draft.len() - 1;
-                });
-                refresh_list();
-                status("ui.enter_an_alias_and_a_command_for", false);
-                let field = EDITOR.with(|c| c.borrow().as_ref().unwrap().alias);
-                unsafe {
-                    SetFocus(field);
-                }
-            }
-            DELETE => {
-                let name = EDITOR.with(|c| {
-                    let s = c.borrow();
-                    let s = s.as_ref().unwrap();
-                    s.draft
-                        .get(s.selected)
-                        .map(|e| format!("{} · {}", e.alias, e.name))
-                });
-                if let Some(name) = name
-                    && crate::ui::dialogs::input::confirm_details(
-                        hwnd,
-                        "ui.manage_shortcuts",
-                        move || {
-                            crate::localization::message(
-                                "ui.remove_name_from_the_draft_save_to",
-                                &[("name", &name)],
-                            )
-                        },
-                        None,
-                    )
-                {
-                    EDITOR.with(|c| {
-                        let mut state = c.borrow_mut();
-                        let s = state.as_mut().unwrap();
-                        s.draft.remove(s.selected);
-                        s.selected = s.selected.min(s.draft.len().saturating_sub(1));
-                    });
-                    refresh_list();
-                    pending_status("ui.removed_from_the_draft_changes_are_unsaved");
-                }
-            }
-            SAVE => save(),
+            ADD => intake::add_command(hwnd, String::new()),
+            DELETE => delete_selected(hwnd),
             TEST => test_selected(hwnd),
             CLOSE => unsafe {
                 PostMessageW(hwnd, WM_CLOSE, 0, 0);

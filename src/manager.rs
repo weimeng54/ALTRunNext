@@ -33,10 +33,11 @@ mod controls;
 use controls::sync_kind_layout;
 mod editor;
 use editor::{
-    can_test, confirm, pending_status, publish_selection, refresh_list, refresh_list_rows, save,
+    can_test, commit_fields, confirm, publish_selection, refresh_list, refresh_list_rows,
     select_view_row, show_selected_in_list, status, supports_parameter, sync_fields, text,
-    update_draft,
 };
+mod commit;
+pub(crate) use commit::remove_from_launcher;
 mod actions;
 use actions::tool;
 mod export;
@@ -71,6 +72,7 @@ const TABLE_ROW_HEIGHT_PROP: &str = "ALTRun.TableRowHeight";
 const FOCUS: u32 = WM_APP + 1;
 const RESTORE_TABLE_SELECTION: u32 = WM_APP + 2;
 const PREPARE_BACKUP_RESTORE: u32 = WM_APP + 17;
+const RELOAD_ITEMS: u32 = WM_APP + 18;
 pub const UPDATED: u32 = WM_APP + 6;
 pub const GEOMETRY_CHANGED: u32 = WM_APP + 16;
 #[derive(Clone, Default)]
@@ -104,7 +106,6 @@ const PARAMETER_CHOICES: [(ParamType, &str); 3] = [
 ];
 const ADD: usize = 2110;
 const DELETE: usize = 2111;
-const SAVE: usize = 2113;
 const CLOSE: usize = 2114;
 const OPEN_WITH: usize = 2115;
 const OPEN_DEFAULT: usize = 2118;
@@ -160,7 +161,6 @@ struct Editor {
     sort: usize,
     view: Vec<usize>,
     file: Snapshot,
-    draft: Vec<Entry>,
     selected: usize,
     loading: bool,
     refreshing_list: bool,
@@ -175,7 +175,6 @@ struct Editor {
     kind: HWND,
     ask_parameter: HWND,
     status: HWND,
-    save: HWND,
     delete: HWND,
     font: HFONT,
     heading: HFONT,
@@ -185,25 +184,20 @@ struct Editor {
     parent: usize,
     sender: altrun_probe::library_updates::LibraryWriter,
 }
-impl Editor {
-    fn is_dirty(&self) -> bool {
-        self.draft != self.file.entries
-    }
-}
 thread_local! { static EDITOR: RefCell<Option<Editor>> = const { RefCell::new(None) }; }
 
 pub fn is_open() -> bool {
     OPEN.load(Ordering::Acquire)
 }
 
-type RestoreReply = std::sync::mpsc::Sender<Result<bool, &'static str>>;
+type RestoreReply = std::sync::mpsc::Sender<Result<(), &'static str>>;
 static RESTORE_REPLY: std::sync::Mutex<Option<RestoreReply>> = std::sync::Mutex::new(None);
 
-pub(crate) fn prepare_for_restore() -> Result<bool, &'static str> {
+pub(crate) fn prepare_for_restore() -> Result<(), &'static str> {
     use std::{sync::mpsc, time::Duration};
 
     if !is_open() {
-        return Ok(true);
+        return Ok(());
     }
     let hwnd = WINDOW.load(Ordering::Acquire) as HWND;
     if hwnd.is_null() {
@@ -224,7 +218,7 @@ pub(crate) fn prepare_for_restore() -> Result<bool, &'static str> {
                 if let Ok(mut slot) = RESTORE_REPLY.lock() {
                     slot.take();
                 }
-                return Ok(true);
+                return Ok(());
             }
             Err(mpsc::RecvTimeoutError::Disconnected) => return Err("backup.busy"),
             Err(mpsc::RecvTimeoutError::Timeout) => {}
@@ -283,4 +277,4 @@ pub fn enqueue(paths: Vec<PathBuf>, action: Option<(String, u16)>) {
     notify(show);
 }
 
-// Build transient native cascading menus from the current draft, never cached state.
+// Build transient native cascading menus from the current list, never cached state.

@@ -31,11 +31,6 @@ pub(super) fn status(message: &str, error: bool) {
     crate::ui::language::caption(hwnd, key);
 }
 
-pub(super) fn pending_status(message: &str) {
-    let dirty = EDITOR.with(|c| c.borrow().as_ref().unwrap().is_dirty());
-    status(if dirty { message } else { "" }, false);
-}
-
 pub(super) fn can_test(entry: &Entry) -> bool {
     entry.kind == library::EntryKind::Command && !entry.command.trim().is_empty()
 }
@@ -91,7 +86,7 @@ fn sync_parameter_controls(entry: Option<&Entry>, toggle: HWND, kind: HWND) {
 }
 
 pub(super) fn sync_fields() {
-    let (alias, name, command, kind, toggle, save, delete, entry, dirty) = EDITOR.with(|c| {
+    let (alias, name, command, kind, toggle, delete, entry) = EDITOR.with(|c| {
         let mut state = c.borrow_mut();
         let s = state.as_mut().unwrap();
         s.loading = true;
@@ -101,10 +96,8 @@ pub(super) fn sync_fields() {
             s.command,
             s.kind,
             s.ask_parameter,
-            s.save,
             s.delete,
-            s.draft.get(s.selected).cloned(),
-            s.is_dirty(),
+            s.file.entries.get(s.selected).cloned(),
         )
     });
     unsafe {
@@ -143,7 +136,6 @@ pub(super) fn sync_fields() {
             GetDlgItem(hwnd, TEST as i32),
             i32::from(entry.as_ref().is_some_and(can_test)),
         );
-        EnableWindow(save, i32::from(dirty));
     }
     EDITOR.with(|c| c.borrow_mut().as_mut().unwrap().loading = false);
     sync_kind_layout();
@@ -154,21 +146,21 @@ pub(super) fn refresh_list_rows() {
         let mut state = c.borrow_mut();
         let s = state.as_mut().unwrap();
         s.refreshing_list = true;
-        s.view = view_order(&s.draft, s.sort, &s.query);
+        s.view = view_order(&s.file.entries, s.sort, &s.query);
         let selected = s.view.iter().position(|&i| i == s.selected);
         (
             s.list,
             s.view
                 .iter()
                 .map(|&i| {
-                    let entry = &s.draft[i];
+                    let entry = &s.file.entries[i];
                     (entry.alias.clone(), entry.name.clone())
                 })
                 .collect::<Vec<_>>(),
             selected,
             s.dpi,
             s.filter_hint,
-            !s.query.trim().is_empty() && s.draft.get(s.selected).is_some() && selected.is_none(),
+            !s.query.trim().is_empty() && s.file.entries.get(s.selected).is_some() && selected.is_none(),
         )
     });
     report::replace_rows(
@@ -201,7 +193,7 @@ pub(super) fn show_selected_in_list() {
         let state = c.borrow();
         let s = state.as_ref().unwrap();
         let query = s.query.trim().to_lowercase();
-        s.draft
+        s.file.entries
             .get(s.selected)
             .is_some_and(|entry| !view::matches_filter(entry, &query))
             .then_some(s.filter)
@@ -231,170 +223,110 @@ pub(super) fn select_view_row(row: usize) -> bool {
     filter_hint.is_some()
 }
 
-pub(super) fn update_draft(changed: usize) {
-    let handles = EDITOR.with(|c| {
-        let s = c.borrow();
-        let s = s.as_ref()?;
-        if s.loading {
-            None
-        } else {
-            Some((s.alias, s.name, s.command, s.kind, s.ask_parameter))
-        }
-    });
-    let Some((alias, name, command, kind, toggle)) = handles else {
-        return;
-    };
-    let (alias, name, command_text) = (text(alias), text(name), text(command));
-    let selected_parameter = if changed == KIND {
-        let index = unsafe { SendMessageW(kind, CB_GETCURSEL, 0, 0) } as usize;
-        PARAMETER_CHOICES.get(index).map(|&(kind, _)| kind)
-    } else {
-        None
-    };
-    let asks_parameter =
-        changed == ASK_PARAMETER && unsafe { SendMessageW(toggle, BM_GETCHECK, 0, 0) != 0 };
-    let run_as_admin = (changed == RUN_AS_ADMIN).then(|| unsafe {
-        let admin = GetDlgItem(GetParent(command), RUN_AS_ADMIN as i32);
-        SendMessageW(admin, BM_GETCHECK, 0, 0) != 0
-    });
-    if changed == ASK_PARAMETER
-        && !asks_parameter
-        && EDITOR.with(|c| {
-            let state = c.borrow();
-            let s = state.as_ref().unwrap();
-            s.draft
-                .get(s.selected)
-                .is_some_and(|entry| entry.open_target.is_none())
+pub(super) fn confirm_alias(hwnd: HWND, entry: &Entry) -> bool {
+    let duplicate = EDITOR.with(|c| {
+        let state = c.borrow();
+        let s = state.as_ref().unwrap();
+        let alias = entry.alias.trim().to_lowercase();
+        !alias.is_empty() && s.file.entries.iter().any(|other| {
+            other.kind == library::EntryKind::Command
+                && other.id != entry.id
+                && other.alias.trim().to_lowercase() == alias
         })
-        && altrun_probe::launch::has_parameter(&command_text)
-    {
-        unsafe {
-            SendMessageW(toggle, BM_SETCHECK, 1, 0);
-        }
-        status("ui.remove_the_parameter_placeholder_from_the_command", true);
-        return;
-    }
-    let change = EDITOR.with(|c| {
-        let mut state = c.borrow_mut();
-        let s = state.as_mut().unwrap();
-        let entry = s.draft.get_mut(s.selected)?;
-        let previous = entry.clone();
-        let row_changed = entry.alias != alias
-            || entry.name != name
-            || (!s.query.trim().is_empty() && entry.command != command_text);
-        entry.name = name;
-        if entry.kind == library::EntryKind::Command {
-            entry.alias = alias;
-            if let Some(run_as_admin) = run_as_admin {
-                entry.run_as_admin = run_as_admin;
-            }
-            if entry.command != command_text {
-                entry.command = if entry.open_target.is_some() {
-                    altrun_probe::local_target::plain_path(&command_text).to_owned()
-                } else {
-                    command_text
-                };
-            }
-            if !supports_parameter(entry) {
-                entry.param_type = ParamType::None;
-            } else if changed == ASK_PARAMETER {
-                entry.param_type = if asks_parameter {
-                    PARAMETER_CHOICES[parameter_choice(entry)].0
-                } else {
-                    ParamType::None
-                };
-            } else if let Some(parameter) = selected_parameter {
-                entry.param_type = parameter;
-            }
-        }
-        if *entry == previous {
-            return None;
-        }
-        let entry = entry.clone();
-        Some((s.save, s.is_dirty(), row_changed, entry))
     });
-    let Some((save, dirty, row_changed, entry)) = change else {
-        return;
-    };
-    unsafe {
-        sync_parameter_controls(Some(&entry), toggle, kind);
-        EnableWindow(save, i32::from(dirty));
-        EnableWindow(
-            GetDlgItem(GetParent(command), TEST as i32),
-            i32::from(can_test(&entry)),
-        );
+    if !duplicate {
+        return true;
     }
-    if row_changed {
-        refresh_list_rows();
-    }
-    sync_kind_layout();
-    status(
-        if dirty {
-            "ui.unsaved_saving_updates_the_launcher_immediately"
-        } else {
-            ""
-        },
-        false,
-    );
+    let alias = entry.alias.clone();
+    crate::ui::dialogs::input::confirm_details(
+        hwnd,
+        "ui.manage_shortcuts",
+        move || crate::localization::message("ui.confirm_duplicate_alias", &[("alias", &alias)]),
+        None,
+    )
 }
 
-pub(super) fn save() {
-    if !EDITOR.with(|c| c.borrow().as_ref().unwrap().is_dirty()) {
-        return;
-    }
-    let duplicates = EDITOR.with(|c| {
-        let s = c.borrow();
-        let s = s.as_ref().unwrap();
-        let mut seen = std::collections::HashSet::new();
-        s.draft
-            .iter()
-            .filter(|e| {
-                e.kind == library::EntryKind::Command
-                    && !seen.insert(e.alias.to_lowercase())
-                    && !s
-                        .file
-                        .entries
-                        .iter()
-                        .any(|old| old.id == e.id && old.alias == e.alias)
-            })
-            .map(|e| e.alias.clone())
-            .collect::<Vec<_>>()
-    });
-    if !duplicates.is_empty()
-        && !crate::ui::dialogs::input::confirm_details(
-            WINDOW.load(Ordering::Acquire) as HWND,
-            "ui.manage_shortcuts",
-            move || {
-                crate::localization::message(
-                    "ui.these_aliases_are_used_more_than_once",
-                    &[("aliases", &duplicates.join(", "))],
-                )
-            },
-            None,
-        )
-    {
-        return;
-    }
-    status("ui.saving", false);
-    let result = EDITOR.with(|c| {
-        let mut state = c.borrow_mut();
-        let s = state.as_mut().unwrap();
-        match s.file.save(&s.draft) {
-            Ok(()) => Ok((s.sender.clone(), s.draft.clone(), s.parent)),
-            Err(error) => Err(error),
+pub(super) fn commit_fields(hwnd: HWND, changed: usize) {
+    let form = EDITOR.with(|c| {
+        let state = c.borrow();
+        let s = state.as_ref()?;
+        if s.loading {
+            return None;
         }
+        let entry = s.file.entries.get(s.selected)?.clone();
+        Some((entry, s.alias, s.name, s.command, s.kind, s.ask_parameter))
     });
-    match result {
-        Ok((sender, entries, parent)) => {
-            sender.saved(entries);
-            unsafe {
-                PostMessageW(parent as HWND, UPDATED, 0, 0);
+    let Some((previous, alias, name, command, kind, toggle)) = form else {
+        return;
+    };
+    let mut entry = previous.clone();
+    entry.name = text(name);
+    if entry.kind == library::EntryKind::Command {
+        entry.alias = text(alias);
+        let value = text(command);
+        if value != entry.command {
+            entry.command = if entry.open_target.is_some() {
+                altrun_probe::local_target::plain_path(&value).to_owned()
+            } else {
+                value
+            };
+        }
+        if changed == RUN_AS_ADMIN {
+            entry.run_as_admin = unsafe {
+                SendMessageW(GetDlgItem(hwnd, RUN_AS_ADMIN as i32), BM_GETCHECK, 0, 0) != 0
+            };
+        }
+        if !supports_parameter(&entry) {
+            entry.param_type = ParamType::None;
+        } else if changed == ASK_PARAMETER {
+            let checked = unsafe { SendMessageW(toggle, BM_GETCHECK, 0, 0) != 0 };
+            if checked {
+                entry.param_type = PARAMETER_CHOICES[parameter_choice(&entry)].0;
+            } else if entry.open_target.is_none() && altrun_probe::launch::has_parameter(&entry.command) {
+                sync_parameter_controls(Some(&previous), toggle, kind);
+                status("ui.remove_the_parameter_placeholder_from_the_command", true);
+                return;
+            } else {
+                entry.param_type = ParamType::None;
             }
-            status("ui.saved_launcher_updated", false);
-            sync_fields();
+        } else if changed == KIND {
+            let index = unsafe { SendMessageW(kind, CB_GETCURSEL, 0, 0) } as usize;
+            if let Some(&(param_type, _)) = PARAMETER_CHOICES.get(index) {
+                entry.param_type = param_type;
+            }
+        }
+    }
+    if entry == previous {
+        return;
+    }
+    EDITOR.with(|c| c.borrow_mut().as_mut().unwrap().loading = true);
+    let accepted = entry.alias == previous.alias || confirm_alias(hwnd, &entry);
+    EDITOR.with(|c| c.borrow_mut().as_mut().unwrap().loading = false);
+    if !accepted {
+        sync_fields();
+        return;
+    }
+    let update_rows = entry.alias != previous.alias
+        || entry.name != previous.name
+        || (entry.command != previous.command
+            && EDITOR.with(|c| !c.borrow().as_ref().unwrap().query.trim().is_empty()));
+    match commit::change(|entries, selected| {
+        let index = index_of(entries, &previous.id).ok_or("ui.launch_item_changed")?;
+        if entries[index] != previous {
+            return Err("ui.launch_item_changed".into());
+        }
+        entries[index] = entry;
+        *selected = index;
+        Ok(())
+    }) {
+        Ok(changed) => {
+            if changed && update_rows {
+                refresh_list_rows();
+            }
         }
         Err(error) => status(&error, true),
     }
+    sync_fields();
 }
 
 pub(super) fn confirm(hwnd: HWND, message: &str) -> bool {
@@ -407,7 +339,7 @@ pub(super) fn publish_selection() {
         let s = s.as_ref().unwrap();
         (
             s.parent,
-            s.draft
+            s.file.entries
                 .get(s.selected)
                 .map(|e| e.id.clone())
                 .unwrap_or_default(),

@@ -52,13 +52,9 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
         return 0;
     }
     if msg == WM_CLOSE {
-        let dirty = EDITOR.with(|c| c.borrow().as_ref().is_some_and(Editor::is_dirty));
-        if !dirty || confirm(hwnd, "ui.discard_unsaved_changes_and_close") {
-            publish_selection();
-            unsafe {
-                DestroyWindow(hwnd);
-            }
-        }
+        commit_fields(hwnd, 0);
+        publish_selection();
+        unsafe { DestroyWindow(hwnd) };
         return 0;
     }
     if msg == WM_MEASUREITEM && w == LIST && l != 0 {
@@ -106,7 +102,7 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
         }
         WM_DROPFILES => {
             let paths = drop_paths(w as _);
-            add_paths(paths);
+            add_paths(hwnd, paths);
             0
         }
         WM_CONTEXTMENU if w as HWND == EDITOR.with(|c| c.borrow().as_ref().unwrap().list) => {
@@ -155,6 +151,10 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
             0
         }
         WM_COMMAND => handle_command(hwnd, w),
+        RELOAD_ITEMS => {
+            commit::reload();
+            0
+        }
         WM_DRAWITEM if l != 0 => {
             let d = unsafe { &*(l as *const DRAWITEMSTRUCT) };
             if d.CtlType == ODT_BUTTON {
@@ -164,13 +164,13 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
                 } else if d.CtlID as usize == CAPTION_CLOSE {
                     crate::ui::caption_close(d, EDITOR.with(|c| c.borrow().as_ref().unwrap().dpi));
                 } else {
-                    let background = if [DELETE, CLOSE, TEST, SAVE].contains(&(d.CtlID as usize)) {
+                    let background = if [DELETE, CLOSE, TEST].contains(&(d.CtlID as usize)) {
                         theme::chrome()
                     } else {
                         theme::surface()
                     };
                     let dpi = EDITOR.with(|c| c.borrow().as_ref().unwrap().dpi);
-                    crate::ui::button_on(d, d.CtlID as usize == SAVE, background, dpi);
+                    crate::ui::button_on(d, false, background, dpi);
                 }
                 return 1;
             }
@@ -183,7 +183,7 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
                 EDITOR.with(|c| {
                     let state = c.borrow();
                     let s = state.as_ref().unwrap();
-                    let Some(entry) = s.view.get(d.itemID as usize).and_then(|&i| s.draft.get(i))
+                    let Some(entry) = s.view.get(d.itemID as usize).and_then(|&i| s.file.entries.get(i))
                     else {
                         return;
                     };
@@ -300,7 +300,6 @@ pub(super) fn run(
             kind,
             ask_parameter,
             status,
-            save,
             delete,
         }) = super::controls::create(hwnd, instance, dpi, font, heading)
         else {
@@ -311,14 +310,12 @@ pub(super) fn run(
             UnregisterClassW(class_name.as_ptr(), instance);
             return Err("ui.could_not_create_the_shortcut_manager_window".into());
         };
-        let draft = file.entries.clone();
         EDITOR.with(|c| {
             *c.borrow_mut() = Some(Editor {
                 launch_enabled,
                 sort: SORT_ORIGINAL,
                 view: Vec::new(),
                 file,
-                draft,
                 selected: 0,
                 loading: false,
                 refreshing_list: false,
@@ -333,8 +330,7 @@ pub(super) fn run(
                 kind,
                 ask_parameter,
                 status,
-                save,
-                delete,
+                    delete,
                 font,
                 heading,
                 caption,
@@ -347,7 +343,7 @@ pub(super) fn run(
         EDITOR.with(|c| {
             let mut s = c.borrow_mut();
             let s = s.as_mut().unwrap();
-            if let Some(index) = s.draft.iter().position(|e| e.id == remembered.selected) {
+            if let Some(index) = s.file.entries.iter().position(|e| e.id == remembered.selected) {
                 s.selected = index;
             }
         });
@@ -368,8 +364,11 @@ pub(super) fn run(
             if message.message == WM_KEYDOWN {
                 let control = GetKeyState(VK_CONTROL as i32) < 0;
                 let focus = GetFocus();
-                if control && message.wParam == b'S' as usize {
-                    SendMessageW(hwnd, WM_COMMAND, SAVE, 0);
+                if message.wParam as u16 == VK_RETURN
+                    && [ALIAS, NAME, COMMAND].iter().any(|&id| focus == GetDlgItem(hwnd, id as i32))
+                    && !crate::search_ime::is_composing(focus)
+                {
+                    commit_fields(hwnd, GetDlgCtrlID(focus) as usize);
                     continue;
                 }
                 if focus == list {

@@ -38,7 +38,7 @@ const STATIC_END_ELLIPSIS: u32 = 0x0000_4000; // SS_ENDELLIPSIS from WinUser.h.
 
 thread_local! { static OPEN: Cell<bool> = const { Cell::new(false) }; }
 
-type Save = fn(&[Entry]) -> Result<(), (usize, String)>;
+type Save = fn(HWND, &[Entry]) -> Result<(), (usize, String)>;
 struct Dialog {
     entries: Vec<Entry>,
     selected: usize,
@@ -47,6 +47,7 @@ struct Dialog {
     layout: Layout,
     caption: HFONT,
     launch_enabled: bool,
+    command_editable: bool,
     test_sender: mpsc::Sender<Result<(), String>>,
     test_results: mpsc::Receiver<Result<(), String>>,
     save: Save,
@@ -127,10 +128,14 @@ fn sync(hwnd: HWND, state: *mut Dialog) {
 fn edit_row(hwnd: HWND, state: *mut Dialog) {
     let alias = read(get(hwnd, ALIAS));
     let name = read(get(hwnd, NAME));
+    let command = unsafe { (*state).command_editable }.then(|| read(get(hwnd, PATH)));
     unsafe {
         let entry = &mut (&mut (*state).entries)[(*state).selected];
         entry.alias = alias;
         entry.name = name;
+        if let Some(command) = command {
+            entry.command = command;
+        }
         let rows = get(hwnd, ROWS);
         if !rows.is_null() {
             InvalidateRect(rows, std::ptr::null(), 0);
@@ -301,6 +306,9 @@ unsafe extern "system" fn procedure(hwnd: HWND, message: u32, w: WPARAM, l: LPAR
                 }
                 match id {
                     ALIAS | NAME if notification == EN_CHANGE as usize => edit_row(hwnd, state),
+                    PATH if (*state).command_editable && notification == EN_CHANGE as usize => {
+                        edit_row(hwnd, state);
+                    }
                     RUN_AS_ADMIN if notification == BN_CLICKED as usize => {
                         let value = SendMessageW(get(hwnd, RUN_AS_ADMIN), BM_GETCHECK, 0, 0);
                         (&mut (*state).entries)[(*state).selected].run_as_admin = value != 0;
@@ -363,7 +371,15 @@ unsafe extern "system" fn procedure(hwnd: HWND, message: u32, w: WPARAM, l: LPAR
                                 entry.name = entry.alias.clone();
                             }
                         }
-                        match ((*state).save)(&entries) {
+                        if (*state).command_editable {
+                            let entry = &entries[0];
+                            if entry.alias.is_empty() || entry.command.trim().is_empty() {
+                                status(hwnd, "ui.an_alias_and_a_command_are_required");
+                                SetFocus(get(hwnd, if entry.alias.is_empty() { ALIAS } else { PATH }));
+                                return 0;
+                            }
+                        }
+                        match ((*state).save)(hwnd, &entries) {
                             Ok(()) => {
                                 DestroyWindow(hwnd);
                             }
@@ -394,7 +410,7 @@ unsafe extern "system" fn procedure(hwnd: HWND, message: u32, w: WPARAM, l: LPAR
     }
 }
 
-pub fn open(owner: HWND, entries: Vec<Entry>, launch_enabled: bool, save: Save) {
+pub fn open(owner: HWND, entries: Vec<Entry>, launch_enabled: bool, command_editable: bool, save: Save) {
     if entries.is_empty() {
         return;
     }
@@ -425,6 +441,7 @@ pub fn open(owner: HWND, entries: Vec<Entry>, launch_enabled: bool, save: Save) 
             layout,
             caption: null_mut(),
             launch_enabled,
+            command_editable,
             test_sender,
             test_results,
             save,
@@ -528,12 +545,12 @@ pub fn open(owner: HWND, entries: Vec<Entry>, launch_enabled: bool, save: Save) 
         for (caption, id, x, y, w) in [
             ("ui.alias", ALIAS, MARGIN, field_top, half),
             ("ui.name", NAME, width - MARGIN - half, field_top, half),
-            ("ui.target_path", PATH, MARGIN, field_top + 67, full),
+            (if command_editable { "ui.command_label" } else { "ui.target_path" }, PATH, MARGIN, field_top + 67, full),
         ] {
             control("STATIC", caption, 0, (x, y, w, 20), label_style);
             let style = WS_TABSTOP
                 | ES_AUTOHSCROLL as u32
-                | if id == PATH { ES_READONLY as u32 } else { 0 };
+                | if id == PATH && !command_editable { ES_READONLY as u32 } else { 0 };
             ui::style_edit_with_colours(
                 control("EDIT", "", id, (x, y + 22, w, 34), style),
                 dpi,

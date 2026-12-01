@@ -746,7 +746,7 @@ fn complete_native_settings_history_matching_and_instance_regression() {
         });
         let name = GetDlgItem(manager, 2103);
         let disk_before = std::fs::read(&data).unwrap();
-        set(name, "Synthetic unsaved manager draft");
+        set(name, "Synthetic unconfirmed field");
         let lang = setting(settings_window, "Lang");
         SendMessageW(lang, CB_SETCURSEL, 1, 0);
         notify_control(settings_window, lang, CBN_SELENDOK);
@@ -757,15 +757,15 @@ fn complete_native_settings_history_matching_and_instance_regression() {
                 && text(GetDlgItem(launcher, 18005)) == "Settings"
                 && text(GetDlgItem(manager, 2114)) == "Close"
         });
-        assert_eq!(text(name), "Synthetic unsaved manager draft");
+        assert_eq!(text(name), "Synthetic unconfirmed field");
         assert_eq!(std::fs::read(&data).unwrap(), disk_before);
-        command(manager, 2113);
+        notify_control(manager, name, EN_KILLFOCUS);
         wait(|| {
             altrun_probe::library::Snapshot::open(&data).is_ok_and(|saved| {
                 saved
                     .entries
                     .iter()
-                    .any(|entry| entry.name == "Synthetic unsaved manager draft")
+                    .any(|entry| entry.name == "Synthetic unconfirmed field")
             })
         });
         command(settings_window, 2314);

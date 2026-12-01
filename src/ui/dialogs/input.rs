@@ -24,7 +24,6 @@ struct Input {
     title: String,
     done: bool,
     value: Option<String>,
-    alternate: bool,
     edit: HWND,
     old_edit: isize,
     composing: bool,
@@ -58,18 +57,10 @@ pub struct PreviewLabels<'a> {
     pub note: &'a str,
 }
 
-#[derive(Clone, Copy)]
-pub enum Choice {
-    Primary,
-    Alternate,
-    Cancel,
-}
-
 #[derive(Default)]
 struct Options<'a> {
     message_text: Option<Box<dyn Fn() -> String>>,
     action: Option<&'a str>,
-    alternate: Option<&'a str>,
     preview: Option<PreviewLabels<'a>>,
     parameter: Option<ParameterOptions>,
     notice: bool,
@@ -192,7 +183,7 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
         }
     }
     if !state.is_null()
-        && ((msg == WM_COMMAND && (1..=4).contains(&(w & 65535))) || msg == WM_CLOSE)
+        && ((msg == WM_COMMAND && matches!(w & 65535, 1 | 2 | 4)) || msg == WM_CLOSE)
     {
         if msg == WM_COMMAND && w & 65535 == 1 {
             unsafe {
@@ -223,7 +214,6 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
             }
         }
         unsafe {
-            (*state).alternate = msg == WM_COMMAND && w & 65535 == 3;
             (*state).done = true;
             close(hwnd, state);
         }
@@ -259,7 +249,6 @@ pub(crate) fn ask_parameter(
             ..Options::default()
         },
     )
-    .0
 }
 
 pub(crate) fn activate_parameter(hwnd: HWND) {
@@ -304,7 +293,6 @@ pub(crate) fn finish_parameter(hwnd: HWND, result: Result<(), String>) {
 
 pub fn confirm(owner: HWND, title: &str, message: &str) -> bool {
     open(owner, title, Some(message), None, Options::default())
-        .0
         .is_some()
 }
 
@@ -323,7 +311,6 @@ pub(crate) fn notice(owner: HWND, title: &str, message: &str) {
 
 pub fn report(owner: HWND, title: &str, report: Report) -> bool {
     open(owner, title, Some(""), Some(report), Options::default())
-        .0
         .is_some()
 }
 
@@ -345,7 +332,6 @@ pub fn confirm_details(
             ..Options::default()
         },
     )
-    .0
     .is_some()
 }
 
@@ -367,26 +353,7 @@ pub fn confirm_preview(
             ..Options::default()
         },
     )
-    .0
     .is_some()
-}
-
-pub fn choose(owner: HWND, title: &str, message: &str, action: &str, alternate: &str) -> Choice {
-    match open(
-        owner,
-        title,
-        Some(message),
-        None,
-        Options {
-            action: Some(action),
-            alternate: Some(alternate),
-            ..Options::default()
-        },
-    ) {
-        (Some(_), _) => Choice::Primary,
-        (_, true) => Choice::Alternate,
-        _ => Choice::Cancel,
-    }
 }
 
 fn draw_report_row(item: &DRAWITEMSTRUCT, state: &Input) {
@@ -447,18 +414,16 @@ fn open(
     message: Option<&str>,
     report: Option<Report>,
     options: Options<'_>,
-) -> (Option<String>, bool) {
+) -> Option<String> {
     unsafe {
         let Options {
             message_text,
             action,
-            alternate,
             preview,
             parameter,
             notice,
         } = options;
         let custom_caption = preview.is_some() || notice;
-        let close_settings = title == "ui.close_settings";
         let title_key = title;
         let title = if message.is_some() {
             crate::localization::tr(title)
@@ -486,7 +451,6 @@ fn open(
             title: title_key.to_owned(),
             done: false,
             value: None,
-            alternate: false,
             edit: null_mut(),
             old_edit: 0,
             composing: false,
@@ -517,7 +481,7 @@ fn open(
             UnregisterClassW(class.as_ptr(), instance);
 
             drop(Box::from_raw(state));
-            return (None, false);
+            return None;
         }
         if message.is_some() {
             ui::language::caption(hwnd, title_key);
@@ -638,7 +602,7 @@ fn open(
             UnregisterClassW(class.as_ptr(), instance);
 
             drop(Box::from_raw(state));
-            return (None, false);
+            return None;
         }
         if message.is_none() {
             (*state).edit = content;
@@ -796,12 +760,6 @@ fn open(
         let mut focus = content;
         let actions: &[(&str, usize, i32, i32)] = if notice {
             &[("ui.ok", 1, width - 100, 84)]
-        } else if let (Some(action), Some(alternate)) = (action, alternate) {
-            &[
-                (action, 1, 424, 160),
-                (alternate, 3, 234, 180),
-                ("ui.cancel", 2, 140, 84),
-            ]
         } else if action == Some("ui.close") {
             &[("ui.close", 1, 500, 84)]
         } else if let Some(action) = action {
@@ -813,11 +771,6 @@ fn open(
             ]
         } else if report.is_some() {
             &[("ui.close", 1, 500, 84)]
-        } else if close_settings {
-            &[
-                ("ui.discard_and_close", 1, 156, 120),
-                ("ui.keep_editing", 2, 284, 120),
-            ]
         } else {
             &[("ui.ok", 1, 224, 84), ("ui.cancel", 2, 320, 84)]
         };
@@ -884,7 +837,7 @@ fn open(
                 if msg.wParam as u16 == VK_ESCAPE {
                     SendMessageW(hwnd, WM_COMMAND, 2, 0);
                 } else if (*state).parameter.is_none() || msg.lParam & (1 << 30) == 0 {
-                    super::accept_key(hwnd, 1, &[2, 3, 4]);
+                    super::accept_key(hwnd, 1, &[2, 4]);
                 }
                 continue;
             }
@@ -905,6 +858,6 @@ fn open(
         UnregisterClassW(class.as_ptr(), instance);
 
         let state = Box::from_raw(state);
-        (state.value, state.alternate)
+        state.value
     }
 }

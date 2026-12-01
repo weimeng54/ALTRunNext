@@ -784,7 +784,7 @@ fn windows_031_management_and_import_previews() {
         let pid = running.0.id();
         let launcher = ready_window(pid, "ALTRun.Native.PerformanceProbe", 1001);
         command(launcher, 18003);
-        let manager = ready_window(pid, "ALTRun.Native.ShortcutManager", 2113);
+        let manager = ready_window(pid, "ALTRun.Native.ShortcutManager", 2114);
         check_popup(
             manager,
             pid,
@@ -827,7 +827,7 @@ fn windows_031_management_and_import_previews() {
         press(report, VK_RETURN);
         choose_file(pid, &available);
         wait(|| text(cmd).contains("existing file.txt"));
-        assert_eq!(std::fs::read_to_string(&data).unwrap(), original);
+        assert!(std::fs::read_to_string(&data).unwrap().contains("existing file.txt"));
         native_snapshot::save(manager, &format!("031-path-repair-{theme}-{scale}"));
 
         begin(manager, 2129);
@@ -843,7 +843,10 @@ fn windows_031_management_and_import_previews() {
         command(preview, 2905);
         press(preview, VK_RETURN);
         wait(|| count(list) == 3);
-        assert_eq!(std::fs::read_to_string(&data).unwrap(), original);
+        assert_eq!(
+            altrun_probe::library::Snapshot::open(&data).unwrap().entries.len(),
+            3
+        );
 
         if theme == "light" && scale == "100" {
             check_shortcut_export(manager, pid, &dir, &data);
@@ -908,8 +911,6 @@ fn windows_031_management_and_import_previews() {
         native_snapshot::save(preview, &format!("031-browser-bookmarks-{theme}-{scale}"));
         press(preview, VK_RETURN);
         wait(|| count(list) == 5);
-        assert_eq!(std::fs::read_to_string(&data).unwrap(), original);
-        command(manager, 2113);
         wait(|| std::fs::read_to_string(&data).is_ok_and(|doc| doc.contains("example.org/rust")));
         let saved = altrun_probe::library::Snapshot::open(&data)
             .unwrap()

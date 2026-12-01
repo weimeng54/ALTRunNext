@@ -110,19 +110,16 @@ fn repair_path(owner: HWND, finding: &Finding) -> Result<bool, String> {
     let Some(replacement) = pick_replacement(owner, finding.path.target)? else {
         return Ok(false);
     };
-    EDITOR.with(|editor| {
-        let mut editor = editor.borrow_mut();
-        let s = editor.as_mut().unwrap();
-        let index = index_of(&s.draft, &finding.id).ok_or("ui.launch_item_no_longer_in_draft")?;
-        let updated =
-            management::replace_missing_path(&s.draft[index], finding.path.target, &replacement)?;
-        s.draft[index] = updated;
-        s.selected = index;
-        Ok(true)
+    commit::change(|entries, selected| {
+        let index = index_of(entries, &finding.id).ok_or("ui.launch_item_changed")?;
+        entries[index] =
+            management::replace_missing_path(&entries[index], finding.path.target, &replacement)?;
+        *selected = index;
+        Ok(())
     })
 }
 
-fn remove_paths(owner: HWND, findings: &[Finding]) -> bool {
+fn remove_paths(owner: HWND, findings: &[Finding]) -> Result<bool, String> {
     let count = findings.len().to_string();
     if !crate::ui::dialogs::input::confirm_details(
         owner,
@@ -132,18 +129,13 @@ fn remove_paths(owner: HWND, findings: &[Finding]) -> bool {
         },
         None,
     ) {
-        return false;
+        return Ok(false);
     }
     let missing: HashSet<_> = findings.iter().map(|finding| finding.id.as_str()).collect();
-    EDITOR.with(|editor| {
-        let mut editor = editor.borrow_mut();
-        let editor = editor.as_mut().unwrap();
-        editor
-            .draft
-            .retain(|entry| !missing.contains(entry.id.as_str()));
-        editor.selected = editor.selected.min(editor.draft.len().saturating_sub(1));
-    });
-    true
+    commit::change(|entries, _| {
+        entries.retain(|entry| !missing.contains(entry.id.as_str()));
+        Ok(())
+    })
 }
 
 struct Report {
@@ -281,7 +273,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LR
                     if let Some(finding) = findings.get(row as usize) {
                         (*state).busy = true;
                         match repair_path(hwnd, finding) {
-                            Ok(true) => (*state).completion = Some("ui.repaired_path_save"),
+                            Ok(true) => (*state).completion = Some("ui.repaired_path"),
                             Ok(false) => {}
                             Err(err) => notice(hwnd, "ui.repair_missing_path", &err),
                         }
@@ -292,13 +284,15 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LR
                     }
                 } else if button == REMOVE {
                     (*state).busy = true;
-                    let removed = remove_paths(hwnd, &(*state).findings);
-                    (*state).busy = false;
-                    if removed {
-                        (*state).completion =
-                            Some("ui.missing_entries_removed_from_the_draft_save");
-                        DestroyWindow(hwnd);
+                    match remove_paths(hwnd, &(*state).findings) {
+                        Ok(true) => {
+                            (*state).completion = Some("ui.missing_items_removed");
+                            DestroyWindow(hwnd);
+                        }
+                        Ok(false) => {}
+                        Err(error) => notice(hwnd, "ui.remove_missing_items", &error),
                     }
+                    (*state).busy = false;
                 }
                 0
             }
@@ -485,14 +479,14 @@ fn open(owner: HWND, findings: Vec<Finding>, summary: impl Fn() -> String + 'sta
         DeleteObject(state.font);
         DeleteObject(state.caption);
         if let Some(completion) = state.completion {
-            if completion == "ui.repaired_path_save" {
+            if completion == "ui.repaired_path" {
                 show_selected_in_list();
                 let command = EDITOR.with(|editor| editor.borrow().as_ref().unwrap().command);
                 SetFocus(command);
             } else {
                 refresh_list();
             }
-            pending_status(completion);
+            status(completion, false);
         }
     }
 }

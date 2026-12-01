@@ -3,7 +3,7 @@
 
 mod dialog;
 
-use super::{EDITOR, show_selected_in_list, status};
+use super::{EDITOR, commit, show_selected_in_list, status};
 use crate::{
     localization,
     windows::file_picker::{file_types, open_file},
@@ -52,8 +52,8 @@ impl Preview {
     }
 }
 
-fn draft() -> Vec<Entry> {
-    EDITOR.with(|state| state.borrow().as_ref().unwrap().draft.clone())
+fn current_items() -> Vec<Entry> {
+    EDITOR.with(|state| state.borrow().as_ref().unwrap().file.entries.clone())
 }
 
 fn apply(result: Accepted) {
@@ -61,22 +61,25 @@ fn apply(result: Accepted) {
     if count == 0 {
         return;
     }
-    EDITOR.with(|state| {
-        let mut state = state.borrow_mut();
-        let state = state.as_mut().unwrap();
-        if result.replace {
-            state.draft = result.entries;
-            state.selected = 0;
+    let replace = result.replace;
+    if let Err(error) = commit::change(|entries, selected| {
+        if replace {
+            *entries = result.entries;
+            *selected = 0;
         } else {
-            state.selected = state.draft.len();
-            state.draft.extend(result.entries);
+            *selected = entries.len();
+            entries.extend(result.entries);
         }
-    });
+        Ok(())
+    }) {
+        status(&error, true);
+        return;
+    }
     show_selected_in_list();
-    let key = if result.replace {
-        "ui.import_replaced_draft"
+    let key = if replace {
+        "ui.import_replaced"
     } else {
-        "ui.import_appended_draft"
+        "ui.import_appended"
     };
     status(
         &localization::message(key, &[("count", &count.to_string())]),
@@ -108,7 +111,7 @@ fn import(owner: HWND, bookmarks: bool) {
         )
     };
     while let Some(path) = open_file(owner, &filters) {
-        let current = draft();
+        let current = current_items();
         let preview = if bookmarks {
             browser_bookmarks::read(&path).map(|items| Preview::Bookmarks {
                 rows: browser_bookmarks::preview(items, &current),

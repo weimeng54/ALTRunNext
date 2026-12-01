@@ -15,10 +15,6 @@ pub(super) struct LaunchAttempt {
 }
 
 pub(super) fn delete_selected_command(hwnd: HWND) {
-    if crate::manager::is_open() {
-        show_inline_error("ui.save_and_close_the_shortcut_manager_or");
-        return;
-    }
     let target = STATE.with(|cell| {
         let state = cell.borrow();
         let s = state.as_ref().unwrap();
@@ -29,9 +25,9 @@ pub(super) fn delete_selected_command(hwnd: HWND) {
             .hits
             .get(s.selected)
             .and_then(|&index| s.entries.get(index))?;
-        Some((entry.clone(), s.data_path.clone()))
+        Some((entry.clone(), s.data_path.clone(), s.library_sender.clone()))
     });
-    let Some((entry, path)) = target else {
+    let Some((entry, path, sender)) = target else {
         return;
     };
     let label = format!("{} · {}", entry.alias, entry.name);
@@ -44,33 +40,10 @@ pub(super) fn delete_selected_command(hwnd: HWND) {
     if delay > 0 {
         unsafe { SetTimer(hwnd, AUTO_HIDE, delay as u32 * 1000, None) };
     }
-    if !confirmed || RESTORING_BACKUP.get() || crate::manager::is_open() {
-        return;
-    }
-
-    let saved = (|| {
-        let mut file = altrun_probe::library::Snapshot::open(&path)?;
-        let mut entries = std::mem::take(&mut file.entries);
-        let index = entries
-            .iter()
-            .position(|row| row.id == entry.id && row == &entry)
-            .ok_or_else(|| "ui.the_data_file_changed_outside_altrunnext_keep".to_owned())?;
-        entries.remove(index);
-        file.save(&entries)?;
-        Ok::<_, String>(entries)
-    })();
-    match saved {
-        Ok(entries) => {
-            STATE.with(|cell| {
-                cell.borrow()
-                    .as_ref()
-                    .unwrap()
-                    .library_sender
-                    .saved(entries)
-            });
-            unsafe { SendMessageW(hwnd, crate::manager::UPDATED, 0, 0) };
-        }
-        Err(error) => show_inline_error(&error),
+    if confirmed && !RESTORING_BACKUP.get()
+        && let Err(error) = crate::manager::remove_from_launcher(&path, &entry, &sender, hwnd)
+    {
+        show_inline_error(&error);
     }
 }
 

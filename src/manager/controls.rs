@@ -13,7 +13,6 @@ pub(super) struct Controls {
     pub(super) kind: HWND,
     pub(super) ask_parameter: HWND,
     pub(super) status: HWND,
-    pub(super) save: HWND,
     pub(super) delete: HWND,
 }
 
@@ -272,24 +271,17 @@ pub(super) fn create(
         );
         control(
             "BUTTON",
-            "ui.close",
+            "ui.try_opening",
             WS_TABSTOP,
-            (WIDTH - 338, FOOTER_TOP + 13, 65, 37),
-            CLOSE,
+            (WIDTH - 214, FOOTER_TOP + 13, 110, 37),
+            TEST,
         );
         control(
             "BUTTON",
-            "ui.try_opening",
+            "ui.close",
             WS_TABSTOP,
-            (WIDTH - 265, FOOTER_TOP + 13, 110, 37),
-            TEST,
-        );
-        let save = control(
-            "BUTTON",
-            "ui.save",
-            WS_TABSTOP | BS_DEFPUSHBUTTON as u32,
-            (WIDTH - 147, FOOTER_TOP + 13, 130, 37),
-            SAVE,
+            (WIDTH - 96, FOOTER_TOP + 13, 79, 37),
+            CLOSE,
         );
         Some(Controls {
             list,
@@ -301,7 +293,6 @@ pub(super) fn create(
             kind,
             ask_parameter,
             status,
-            save,
             delete,
         })
     }
@@ -311,7 +302,7 @@ pub(super) fn sync_kind_layout() {
     let layout = EDITOR.with(|c| {
         let mut state = c.borrow_mut();
         let s = state.as_mut().unwrap();
-        let entry = s.draft.get(s.selected);
+        let entry = s.file.entries.get(s.selected);
         let kind = entry.map(|e| e.kind);
         let parameter_supported = entry.is_some_and(supports_parameter);
         let parameter_visible =

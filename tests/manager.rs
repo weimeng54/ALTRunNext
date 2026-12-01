@@ -257,7 +257,7 @@ fn consecutive_delete_keys_keep_focus_in_the_manager_list() {
 }
 
 #[test]
-fn management_save_persists_drafts_and_refreshes_resident_search() {
+fn management_commits_confirmed_edits_and_refreshes_resident_search() {
     let _desktop = DESKTOP.lock().unwrap_or_else(|error| error.into_inner());
     let stamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -351,7 +351,7 @@ fn management_save_persists_drafts_and_refreshes_resident_search() {
         assert!(SendMessageW(editor_list, LVM_GETCOLUMNWIDTH, 0, 0) > 0);
         assert!(SendMessageW(editor_list, LVM_GETCOLUMNWIDTH, 1, 0) > 0);
         resize_columns(editor_list, header, dpi);
-        let save = GetDlgItem(manager, 2113);
+        assert!(GetDlgItem(manager, 2113).is_null());
         let alias = GetDlgItem(manager, 2102);
         let parameter_type = GetDlgItem(manager, 2105);
         let ask_parameter = GetDlgItem(manager, 2139);
@@ -367,60 +367,43 @@ fn management_save_persists_drafts_and_refreshes_resident_search() {
         SendMessageW(manager, WM_COMMAND, 2132, 0);
         assert_eq!(selected(editor_list), 1);
         assert_eq!(read(alias), "web");
-        assert_eq!(IsWindowEnabled(save), 0);
         SendMessageW(manager, WM_COMMAND, 2135, 0);
         assert_eq!(selected(editor_list), 1);
-        assert_eq!(IsWindowEnabled(save), 0);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
         select_row(0);
         assert_eq!(read(alias), "np");
+        let commit = |field| {
+            SendMessageW(
+                manager,
+                WM_COMMAND,
+                (EN_KILLFOCUS as usize) << 16 | GetDlgCtrlID(field) as usize,
+                field as LPARAM,
+            );
+        };
         set(alias, "zzz");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
+        commit(alias);
         assert_eq!(selected(editor_list), 1);
-        assert_eq!(read(alias), "zzz");
-        SendMessageW(manager, WM_COMMAND, 2133, 0);
         assert_eq!(read(alias), "zzz");
         SendMessageW(manager, WM_COMMAND, 2130, 0);
         assert_eq!(selected(editor_list), 1);
-        assert_eq!(read(alias), "zzz");
-        set(alias, "np");
-        SendMessageW(
-            manager,
-            WM_COMMAND,
-            (EN_CHANGE as usize) << 16 | 2102,
-            alias as isize,
-        );
-        assert_eq!(IsWindowEnabled(save), 0);
-        select_row(1);
-        assert_eq!(IsWindowVisible(parameter_type), 0);
-        assert_eq!(SendMessageW(parameter_type, CB_GETCURSEL, 0, 0), 0);
         let command = GetDlgItem(manager, 2104);
         set(command, "notepad.exe {%p}");
+        commit(command);
         assert_ne!(IsWindowVisible(parameter_type), 0);
         assert_eq!(SendMessageW(parameter_type, CB_GETCURSEL, 0, 0), 0);
         set(command, "notepad.exe");
-        assert_eq!(SendMessageW(parameter_type, CB_GETCURSEL, 0, 0), 0);
+        commit(command);
         assert_eq!(IsWindowVisible(parameter_type), 0);
-        assert_eq!(IsWindowEnabled(save), 0);
-        let saved_alias = std::fs::read_to_string(&path).unwrap();
-        let first_alias = saved_alias
-            .lines()
-            .nth(1)
-            .unwrap()
-            .split('\t')
-            .next()
-            .unwrap();
-        set(alias, "temporary-test-edit");
-        assert_ne!(IsWindowEnabled(save), 0);
-        set(alias, first_alias);
-        assert_eq!(IsWindowEnabled(save), 0);
-        assert_eq!(SendMessageW(editor_list, LVM_GETITEMCOUNT, 0, 0), 2);
-        assert!(GetDlgItem(manager, 2117).is_null());
-        assert!(GetDlgItem(manager, 2151).is_null());
-        assert_ne!(IsWindowVisible(GetDlgItem(manager, 2104)), 0);
-        let alias = GetDlgItem(manager, 2102);
+        set(command, "");
+        commit(command);
+        assert_eq!(read(command), "notepad.exe");
+
         let name = GetDlgItem(manager, 2103);
         set(alias, "new");
+        commit(alias);
         set(name, "修改后的中文名称");
-        SendMessageW(manager, WM_COMMAND, 2113, 0);
+        commit(name);
         let saved = altrun_probe::library::Snapshot::open(&path).unwrap();
         assert_eq!(saved.entries[0].alias, "web");
         assert_eq!(saved.entries[1].alias, "new");
@@ -431,28 +414,33 @@ fn management_save_persists_drafts_and_refreshes_resident_search() {
         let list = GetDlgItem(root, 1002);
         set(edit, "new");
         wait(|| SendMessageW(list, LB_GETCOUNT, 0, 0) == 1);
-        SendMessageW(manager, WM_COMMAND, 2110, 0);
-        let draft_row = selected(editor_list);
-        assert_eq!(draft_row, 2);
-        assert!(read(alias).is_empty());
-        assert!(read(name).is_empty());
-        assert!(read(GetDlgItem(manager, 2104)).is_empty());
-        native_snapshot::save(manager, "manager-blank-draft");
-        set(alias, "added");
-        set(name, "新添加的快捷项");
-        set(GetDlgItem(manager, 2104), "https://example.com/?q=");
-        assert_eq!(IsWindowVisible(parameter_type), 0);
-        SendMessageW(ask_parameter, BM_CLICK, 0, 0);
-        assert_ne!(IsWindowVisible(parameter_type), 0);
-        assert_eq!(SendMessageW(parameter_type, CB_GETCURSEL, 0, 0), 1);
-        SendMessageW(manager, WM_COMMAND, 2113, 0);
+
+        for accept in [false, true] {
+            PostMessageW(manager, WM_COMMAND, 2110, 0);
+            let mut dialog = std::ptr::null_mut();
+            wait(|| {
+                dialog = window("ALTRun.Native.AddShortcut", pid);
+                !dialog.is_null() && IsWindowVisible(dialog) != 0
+            });
+            assert!(read(GetDlgItem(dialog, 3101)).is_empty());
+            assert!(read(GetDlgItem(dialog, 3103)).is_empty());
+            native_snapshot::save(dialog, "manager-add-command");
+            set(GetDlgItem(dialog, 3101), "added");
+            set(GetDlgItem(dialog, 3102), "新添加的快捷项");
+            set(GetDlgItem(dialog, 3103), "https://example.com/?q={%p}");
+            assert_eq!(
+                altrun_probe::library::Snapshot::open(&path).unwrap().entries.len(),
+                2
+            );
+            SendMessageW(dialog, WM_COMMAND, if accept { 1 } else { 2 }, 0);
+            wait(|| IsWindow(dialog) == 0 && IsWindowEnabled(manager) != 0);
+        }
         assert_eq!(
-            altrun_probe::library::Snapshot::open(&path)
-                .unwrap()
-                .entries
-                .len(),
+            altrun_probe::library::Snapshot::open(&path).unwrap().entries.len(),
             3
         );
+        assert_ne!(IsWindowVisible(parameter_type), 0);
+        assert_eq!(SendMessageW(parameter_type, CB_GETCURSEL, 0, 0), 0);
         set(edit, "added");
         wait(|| SendMessageW(list, LB_GETCOUNT, 0, 0) == 1);
         native_snapshot::save(manager, "manager");
@@ -485,20 +473,7 @@ fn management_save_persists_drafts_and_refreshes_resident_search() {
             2
         );
         assert_eq!(
-            altrun_probe::library::Snapshot::open(&path)
-                .unwrap()
-                .entries
-                .len(),
-            3
-        );
-        answer_confirmation(manager, pid, WM_KEYDOWN, VK_ESCAPE as usize, VK_ESCAPE);
-        assert_ne!(IsWindowVisible(manager), 0);
-        SendMessageW(manager, WM_COMMAND, 2113, 0);
-        assert_eq!(
-            altrun_probe::library::Snapshot::open(&path)
-                .unwrap()
-                .entries
-                .len(),
+            altrun_probe::library::Snapshot::open(&path).unwrap().entries.len(),
             2
         );
         wait(|| SendMessageW(list, LB_GETCOUNT, 0, 0) == 0);
@@ -563,10 +538,9 @@ fn shortcut_table_preserves_theme_and_selection_when_resized() {
             let list = GetDlgItem(manager, 2101);
             let header = SendMessageW(list, LVM_GETHEADER, 0, 0) as HWND;
             let alias = GetDlgItem(manager, 2102);
-            let save = GetDlgItem(manager, 2113);
-            assert_eq!(selected(list), 0);
+                assert_eq!(selected(list), 0);
             assert_eq!(read(alias), "codex-plus-plus-manager");
-            assert_eq!(IsWindowEnabled(save), 0);
+            assert!(GetDlgItem(manager, 2113).is_null());
             let width = SendMessageW(list, LVM_GETCOLUMNWIDTH, 0, 0);
             assert_ne!(SendMessageW(list, LVM_SETCOLUMNWIDTH, 0, width + 460), 0);
             for (id, axis) in [(2164, SB_VERT), (2165, SB_HORZ)] {
@@ -602,7 +576,7 @@ fn shortcut_table_preserves_theme_and_selection_when_resized() {
             assert_eq!(color, header_color, "the header must use the manager theme");
             assert_eq!(selected(list), 0);
             assert_eq!(read(alias), "codex-plus-plus-manager");
-            assert_eq!(IsWindowEnabled(save), 0);
+            assert!(GetDlgItem(manager, 2113).is_null());
             assert_eq!(std::fs::read_to_string(data).unwrap(), shortcuts);
             SendMessageW(manager, WM_COMMAND, 2114, 0);
             wait(|| IsWindow(manager) == 0);
@@ -611,7 +585,7 @@ fn shortcut_table_preserves_theme_and_selection_when_resized() {
 }
 
 #[test]
-fn edit_command_targets_the_selected_id_and_preserves_existing_drafts() {
+fn edit_command_targets_the_selected_id_after_an_immediate_edit() {
     let _desktop = DESKTOP.lock().unwrap_or_else(|error| error.into_inner());
     let data = std::env::current_dir()
         .unwrap()
@@ -642,7 +616,13 @@ fn edit_command_targets_the_selected_id_and_preserves_existing_drafts() {
         });
         let command = GetDlgItem(manager, 2104);
         assert_eq!(read(command), "notepad.exe");
-        set(command, "notepad.exe --draft");
+        set(command, "notepad.exe --updated");
+        SendMessageW(
+            manager,
+            WM_COMMAND,
+            (EN_KILLFOCUS as usize) << 16 | 2104,
+            command as LPARAM,
+        );
         // Reopen the launcher, select the second of two identical aliases,
         // and dispatch the command used by its context menu.
         SendMessageW(launcher, WM_COMMAND, 18012, 0);
@@ -651,7 +631,7 @@ fn edit_command_targets_the_selected_id_and_preserves_existing_drafts() {
         SendMessageW(launcher, WM_COMMAND, 18013, 0);
         wait(|| read(command) == "calc.exe");
         assert_eq!(selected(GetDlgItem(manager, 2101)), 1);
-        assert_ne!(IsWindowEnabled(GetDlgItem(manager, 2113)), 0);
+        assert!(GetDlgItem(manager, 2113).is_null());
         let mut gui = GUITHREADINFO {
             cbSize: std::mem::size_of::<GUITHREADINFO>() as u32,
             ..Default::default()
@@ -660,7 +640,14 @@ fn edit_command_targets_the_selected_id_and_preserves_existing_drafts() {
         wait(|| GetGUIThreadInfo(thread, &mut gui) != 0 && gui.hwndFocus == command);
         SendMessageW(launcher, WM_COMMAND, 18012, 0);
         SendMessageW(edit, WM_KEYDOWN, 0x71, 0);
-        wait(|| read(command) == "notepad.exe --draft");
-        assert_eq!(std::fs::read_to_string(data).unwrap(), original);
+        wait(|| read(command) == "notepad.exe --updated");
+        wait(|| GetGUIThreadInfo(thread, &mut gui) != 0 && gui.hwndFocus == command);
+        set(command, "notepad.exe --enter");
+        PostMessageW(command, WM_KEYDOWN, VK_RETURN as usize, 0);
+        wait(|| {
+            altrun_probe::library::Snapshot::open(&data)
+                .is_ok_and(|snapshot| snapshot.entries[0].command == "notepad.exe --enter"
+                    && snapshot.entries[1].command == "calc.exe")
+        });
     }
 }

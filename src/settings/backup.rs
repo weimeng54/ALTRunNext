@@ -20,7 +20,6 @@ enum Complete {
         restore: bool,
         pending: bool,
     },
-    Cancelled,
 }
 
 struct RestorePreview {
@@ -327,23 +326,16 @@ fn restore(hwnd: HWND, backup: Backup, current: Vec<Entry>, selection: RestoreSe
     let (data, settings, launcher) = context();
     work(hwnd, move || {
         let result = flush(&settings, launcher, true).and_then(|()| {
-            if !crate::manager::prepare_for_restore()? {
-                return Ok(None);
-            }
+            crate::manager::prepare_for_restore()?;
             let state = if selection.contents.settings {
                 altrun_probe::integration::Integration::for_data(&data)?.status()?
             } else {
                 (false, false)
             };
             altrun_probe::backup::apply_selected(&data, backup, state, selection, &current)
-                .map(Some)
         });
         match result {
-            Ok(Some(_)) => Complete::Restored,
-            Ok(None) => {
-                queue(&settings, launcher, Change::CancelRestore);
-                Complete::Cancelled
-            }
+            Ok(_) => Complete::Restored,
             Err(error) => {
                 let pending = altrun_probe::backup::recovery_pending(&data);
                 if !pending {
@@ -414,7 +406,6 @@ pub(super) fn complete(hwnd: HWND) {
             restore,
             pending,
         }) => failed(hwnd, &error, restore, pending),
-        Some(Complete::Cancelled) => status(""),
         None => {}
     }
 }

@@ -44,7 +44,7 @@ pub(super) fn paint_manager(hwnd: HWND) {
         let kind = EDITOR.with(|c| {
             let s = c.borrow();
             let s = s.as_ref().unwrap();
-            s.draft.get(s.selected).map(|e| e.kind)
+            s.file.entries.get(s.selected).map(|e| e.kind)
         });
         if let Some(kind) = kind {
             crate::ui::rounded(
