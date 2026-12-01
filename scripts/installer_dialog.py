@@ -163,10 +163,18 @@ def exercise_wizard(executable, *, uninstall=False, upgrade=False, choices=None,
                     if not verified:
                         continue
                     clicked.add(click)
+                    started = time.monotonic()
                     # CI has no foreground desktop. Deliver the same BN_CLICKED
                     # notification the native button sends to its parent.
                     if not user.PostMessageW(dialog, 0x111, user.GetDlgCtrlID(button), button):
                         raise ctypes.WinError()
+                    if label == "Close" and not uninstall:
+                        while user.IsWindowVisible(dialog) and time.monotonic() - started < 5:
+                            time.sleep(0.02)
+                        elapsed = time.monotonic() - started
+                        print(f"Installed wizard dismissed in {elapsed:.3f}s", flush=True)
+                        if elapsed >= 1.5:
+                            raise RuntimeError("Closing the installer waited for application launch")
                     break
         time.sleep(0.12)
     if busy_uninstall:
