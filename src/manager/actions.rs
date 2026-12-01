@@ -125,28 +125,33 @@ fn test_selected(hwnd: HWND) {
         status("ui.preview_mode_the_test_command_was_not", false);
         return;
     }
-    let (entry, base) = EDITOR.with(|c| {
-        let s = c.borrow();
-        let s = s.as_ref().unwrap();
-        (
-            s.file.entries.get(s.selected).cloned(),
-            s.file
-                .path
-                .parent()
-                .unwrap_or(std::path::Path::new("."))
-                .to_path_buf(),
-        )
+    let entry = EDITOR.with(|c| {
+        let state = c.borrow();
+        let s = state.as_ref().unwrap();
+        s.file.entries.get(s.selected).cloned()
     });
-    let Some(entry) = entry else {
-        return;
-    };
+    if let Some(entry) = entry {
+        test_entry(hwnd, entry);
+    }
+}
+
+pub(super) fn test_entry(hwnd: HWND, entry: Entry) {
     if !can_test(&entry) {
         status("ui.the_selected_entry_has_no_command_to", true);
         return;
     }
     let mut context = TEST_CONTEXT.lock().map(|c| c.clone()).unwrap_or_default();
     if context.base_directory.is_empty() {
-        context.base_directory = base.to_string_lossy().into_owned();
+        context.base_directory = EDITOR.with(|c| {
+            let state = c.borrow();
+            let s = state.as_ref().unwrap();
+            s.file
+                .path
+                .parent()
+                .unwrap_or(std::path::Path::new("."))
+                .to_string_lossy()
+                .into_owned()
+        });
     }
     let parameter = if altrun_probe::launch::requires_input(&entry) {
         use crate::ui::dialogs::input::{ParameterOptions, ask_parameter};

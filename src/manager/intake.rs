@@ -115,7 +115,7 @@ pub(super) fn add_paths(hwnd: HWND, paths: Vec<PathBuf>) {
     let launch_enabled = EDITOR.with(|c| c.borrow().as_ref().unwrap().launch_enabled);
     match entries {
         Ok(entries) => {
-            crate::shortcut_intake::open(hwnd, entries, launch_enabled, false, save_intake)
+            crate::shortcut_intake::open(hwnd, entries, launch_enabled, None, save_intake)
         }
         Err(error) => status(&error, true),
     }
@@ -138,7 +138,13 @@ pub(super) fn add_command(hwnd: HWND, alias: String) {
         run_as_admin: false,
         kind: library::EntryKind::Command,
     };
-    crate::shortcut_intake::open(hwnd, vec![entry], launch_enabled, true, save_command);
+    crate::shortcut_intake::open(
+        hwnd,
+        vec![entry],
+        launch_enabled,
+        Some(super::actions::test_entry),
+        save_command,
+    );
 }
 
 fn save_command(hwnd: HWND, additions: &[Entry]) -> Result<(), (usize, String)> {

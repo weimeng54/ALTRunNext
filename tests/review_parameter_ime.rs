@@ -56,4 +56,26 @@ fn manager_parameter_dialog_does_not_submit_an_ime_candidate_commit() {
     }
     pending.join().unwrap();
     wait(|| marker.exists());
+
+    unsafe { PostMessageW(manager, WM_COMMAND, 2110, 0) };
+    let mut add = std::ptr::null_mut();
+    wait(|| {
+        add = window("ALTRun.Native.AddShortcut", process.0.id());
+        !add.is_null() && unsafe { IsWindowVisible(add) != 0 }
+    });
+    unsafe {
+        set(GetDlgItem(add, 3101), "new-parameter-test");
+        set(GetDlgItem(add, 3103), "notepad.exe {%p}");
+        PostMessageW(add, WM_COMMAND, 3107, 0);
+        wait(|| {
+            dialog = window("ALTRun.Native.ParameterDialog", process.0.id());
+            !dialog.is_null() && IsWindowVisible(dialog) != 0
+        });
+        SendMessageW(dialog, WM_CLOSE, 0, 0);
+        wait(|| IsWindowEnabled(add) != 0);
+        command(add, 2);
+        wait(|| IsWindow(add) == 0);
+    }
+    let snapshot = altrun_probe::library::Snapshot::open(&data).unwrap();
+    assert_eq!(snapshot.entries.len(), 1);
 }

@@ -39,6 +39,7 @@ const STATIC_END_ELLIPSIS: u32 = 0x0000_4000; // SS_ENDELLIPSIS from WinUser.h.
 thread_local! { static OPEN: Cell<bool> = const { Cell::new(false) }; }
 
 type Save = fn(HWND, &[Entry]) -> Result<(), (usize, String)>;
+type Test = fn(HWND, Entry);
 struct Dialog {
     entries: Vec<Entry>,
     selected: usize,
@@ -47,7 +48,7 @@ struct Dialog {
     layout: Layout,
     caption: HFONT,
     launch_enabled: bool,
-    command_editable: bool,
+    test_command: Option<Test>,
     test_sender: mpsc::Sender<Result<(), String>>,
     test_results: mpsc::Receiver<Result<(), String>>,
     save: Save,
@@ -128,7 +129,7 @@ fn sync(hwnd: HWND, state: *mut Dialog) {
 fn edit_row(hwnd: HWND, state: *mut Dialog) {
     let alias = read(get(hwnd, ALIAS));
     let name = read(get(hwnd, NAME));
-    let command = unsafe { (*state).command_editable }.then(|| read(get(hwnd, PATH)));
+    let command = unsafe { (*state).test_command.is_some() }.then(|| read(get(hwnd, PATH)));
     unsafe {
         let entry = &mut (&mut (*state).entries)[(*state).selected];
         entry.alias = alias;
@@ -306,7 +307,7 @@ unsafe extern "system" fn procedure(hwnd: HWND, message: u32, w: WPARAM, l: LPAR
                 }
                 match id {
                     ALIAS | NAME if notification == EN_CHANGE as usize => edit_row(hwnd, state),
-                    PATH if (*state).command_editable && notification == EN_CHANGE as usize => {
+                    PATH if (*state).test_command.is_some() && notification == EN_CHANGE as usize => {
                         edit_row(hwnd, state);
                     }
                     RUN_AS_ADMIN if notification == BN_CLICKED as usize => {
@@ -346,6 +347,10 @@ unsafe extern "system" fn procedure(hwnd: HWND, message: u32, w: WPARAM, l: LPAR
                     }
                     TEST if (*state).launch_enabled && IsWindowEnabled(get(hwnd, TEST)) != 0 => {
                         let entry = (&(*state).entries)[(*state).selected].clone();
+                        if let Some(test) = (*state).test_command {
+                            test(hwnd, entry);
+                            return 0;
+                        }
                         let owner = hwnd as usize;
                         let sender = (*state).test_sender.clone();
                         let language = crate::localization::current();
@@ -371,7 +376,7 @@ unsafe extern "system" fn procedure(hwnd: HWND, message: u32, w: WPARAM, l: LPAR
                                 entry.name = entry.alias.clone();
                             }
                         }
-                        if (*state).command_editable {
+                        if (*state).test_command.is_some() {
                             let entry = &entries[0];
                             if entry.alias.is_empty() || entry.command.trim().is_empty() {
                                 status(hwnd, "ui.an_alias_and_a_command_are_required");
@@ -417,7 +422,7 @@ pub fn open(
     owner: HWND,
     entries: Vec<Entry>,
     launch_enabled: bool,
-    command_editable: bool,
+    test_command: Option<Test>,
     save: Save,
 ) {
     if entries.is_empty() {
@@ -450,7 +455,7 @@ pub fn open(
             layout,
             caption: null_mut(),
             launch_enabled,
-            command_editable,
+            test_command,
             test_sender,
             test_results,
             save,
@@ -555,7 +560,7 @@ pub fn open(
             ("ui.alias", ALIAS, MARGIN, field_top, half),
             ("ui.name", NAME, width - MARGIN - half, field_top, half),
             (
-                if command_editable {
+                if test_command.is_some() {
                     "ui.command_label"
                 } else {
                     "ui.target_path"
@@ -569,7 +574,7 @@ pub fn open(
             control("STATIC", caption, 0, (x, y, w, 20), label_style);
             let style = WS_TABSTOP
                 | ES_AUTOHSCROLL as u32
-                | if id == PATH && !command_editable {
+                | if id == PATH && test_command.is_none() {
                     ES_READONLY as u32
                 } else {
                     0
