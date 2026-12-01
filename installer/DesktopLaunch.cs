@@ -11,7 +11,6 @@ internal static class DesktopLaunch {
     private const int CreateTask = 2;
     private const int S4ULogon = 2;
     private const int InteractiveToken = 3;
-    private const int UseSessionId = 4;
     private const int ExecuteAction = 0;
     private const int Limited = 0;
     private const int Ready = 3;
@@ -41,7 +40,7 @@ internal static class DesktopLaunch {
         string name = "ALTRunNext-Open-" + Guid.NewGuid().ToString("N");
         dynamic task = folder.RegisterTaskDefinition(name, definition, CreateTask, user.Value, null, logon);
         try {
-            task.RunEx(null, session == 0 ? 0 : UseSessionId, session, null);
+            task.Run(null);
             var clock = Stopwatch.StartNew();
             while (clock.ElapsedMilliseconds < 5000) {
                 int state = task.State;

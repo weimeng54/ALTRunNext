@@ -253,9 +253,18 @@ def check_post_install_launch(directory, expected):
                     [uint32]$elevated = 0
                     [uint32]$size = 0
                     if (![InstallerTest.ProcessToken]::GetTokenInformation($token, 20, [ref]$elevated, 4, [ref]$size)) { exit 11 }
-                    if ($elevated) { exit 12 }
                 } finally { [void][InstallerTest.ProcessToken]::CloseHandle($token) }
             } finally { $app | Stop-Process -Force; $app | Wait-Process }
+            # Task Scheduler can ignore Limited for built-in Administrator or
+            # when UAC is off. Compare with the existing user-session launcher.
+            . ./installer/user-session.ps1
+            $baseline = Invoke-DesktopUser {
+                $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+                $principal = [Security.Principal.WindowsPrincipal]::new($identity)
+                exit [int]$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+            } 0
+            Write-Output "Post-install launch token: $elevated; existing user-session token: $baseline"
+            if ($elevated -ne $baseline) { exit 12 }
             if (Get-ScheduledTask -TaskName 'ALTRunNext-Open-*' -ErrorAction SilentlyContinue) { exit 13 }
             exit 10
         }
@@ -265,7 +274,7 @@ def check_post_install_launch(directory, expected):
         **os.environ, "TEST_EXE": str(directory / "ALTRunNext.exe"), "EXPECT_OPEN": str(int(expected)),
     })
     require(result.returncode == (10 if expected else 0),
-            f"Post-install launch matched selection ({expected}) and ran without elevation (exit {result.returncode})")
+            f"Post-install launch matched selection ({expected}) and desktop-user privileges (exit {result.returncode})")
 
 
 if __name__ == "__main__":
