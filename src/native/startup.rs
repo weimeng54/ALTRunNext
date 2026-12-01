@@ -27,8 +27,12 @@ pub(crate) fn run() -> Result<(), String> {
                 .map_err(|error| error.to_string())
         })
         .transpose()?;
-    let installed = altrun_probe::installed_profile::InstalledProfile::for_executable(&exe)
-        .filter(|profile| explicit_data.as_ref().is_none_or(|path| *path == profile.data));
+    let installed =
+        altrun_probe::installed_profile::InstalledProfile::for_executable(&exe).filter(|profile| {
+            explicit_data
+                .as_ref()
+                .is_none_or(|path| *path == profile.data)
+        });
     let data_path = if let Some(profile) = &installed {
         profile.data.clone()
     } else {

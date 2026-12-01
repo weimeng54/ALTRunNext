@@ -9,9 +9,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use registration::matches_install_directory;
 #[cfg(test)]
 pub(crate) use registration::set_test_directory;
-use registration::matches_install_directory;
 use storage::{AUXILIARY, FILES};
 pub(crate) use storage::{auxiliary, lock, write_contents};
 
@@ -22,10 +22,11 @@ pub struct InstalledProfile {
 impl InstalledProfile {
     pub fn for_executable(exe: &Path) -> Option<Self> {
         let filename = exe.file_name()?.to_str()?;
-        (filename.eq_ignore_ascii_case("ALTRunNext.exe") && matches_install_directory(exe.parent()?))
-            .then(|| Self {
-                data: exe.with_file_name(FILES[0]),
-            })
+        (filename.eq_ignore_ascii_case("ALTRunNext.exe")
+            && matches_install_directory(exe.parent()?))
+        .then(|| Self {
+            data: exe.with_file_name(FILES[0]),
+        })
     }
 
     pub fn prepare(&self) -> Result<(), String> {
