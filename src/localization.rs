@@ -234,8 +234,10 @@ pub fn io_reason(error: std::io::Error) -> String {
     #[cfg(windows)]
     if matches!(
         error.raw_os_error().map(|code| code as u32),
-        Some(windows_sys::Win32::Foundation::ERROR_SHARING_VIOLATION
-            | windows_sys::Win32::Foundation::ERROR_LOCK_VIOLATION)
+        Some(
+            windows_sys::Win32::Foundation::ERROR_SHARING_VIOLATION
+                | windows_sys::Win32::Foundation::ERROR_LOCK_VIOLATION
+        )
     ) {
         return "error.file_in_use".into();
     }

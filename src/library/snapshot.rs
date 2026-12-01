@@ -75,7 +75,8 @@ impl Snapshot {
                 let _ = std::fs::remove_file(&self.0);
             }
         }
-        let write_failed = |error| crate::localization::file_error("ui.save_launch_items_failed", error);
+        let write_failed =
+            |error| crate::localization::file_error("ui.save_launch_items_failed", error);
         let mut file = std::fs::OpenOptions::new()
             .create_new(true)
             .write(true)

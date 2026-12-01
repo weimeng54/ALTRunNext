@@ -32,9 +32,7 @@ pub fn parse_entries(input: &str) -> Result<Vec<Entry>, String> {
                 alias: fields[0].into(),
                 name: fields[1].into(),
                 command: fields[2].into(),
-                frequency: fields[3]
-                    .parse()
-                    .map_err(|_| invalid_row())?,
+                frequency: fields[3].parse().map_err(|_| invalid_row())?,
                 id: fields
                     .get(5)
                     .copied()
@@ -126,8 +124,7 @@ pub fn serialize(entries: &[Entry]) -> Result<String, String> {
 }
 pub fn decode(bytes: &[u8]) -> Result<String, String> {
     if let Some(raw) = bytes.strip_prefix(&[0xef, 0xbb, 0xbf]) {
-        return String::from_utf8(raw.to_vec())
-            .map_err(|_| "ui.use_utf_8_or_utf_16_text".into());
+        return String::from_utf8(raw.to_vec()).map_err(|_| "ui.use_utf_8_or_utf_16_text".into());
     }
     if bytes.starts_with(&[0xff, 0xfe]) || bytes.starts_with(&[0xfe, 0xff]) {
         if !bytes.len().is_multiple_of(2) {

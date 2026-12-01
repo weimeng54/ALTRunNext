@@ -11,9 +11,7 @@ pub fn read(path: &Path) -> Result<Vec<Bookmark>, String> {
     let mut bytes = Vec::new();
     std::fs::File::open(path)
         .and_then(|file| file.take(MAX_BYTES as u64 + 1).read_to_end(&mut bytes))
-        .map_err(|error| {
-            crate::localization::file_error("ui.read_bookmarks_failed", error)
-        })?;
+        .map_err(|error| crate::localization::file_error("ui.read_bookmarks_failed", error))?;
     parse(&bytes)
 }
 

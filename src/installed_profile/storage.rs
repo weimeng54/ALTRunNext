@@ -93,8 +93,7 @@ impl Guard {
         }
         let mut file = open_profile_file(target).map_err(io_reason)?;
         let mut actual = Vec::new();
-        file.read_to_end(&mut actual)
-            .map_err(io_reason)?;
+        file.read_to_end(&mut actual).map_err(io_reason)?;
         if actual != original {
             return Err(crate::localization::message(
                 "ui.file_changed_outside_altrunnext_the_file_was",

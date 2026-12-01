@@ -2,8 +2,8 @@
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 
 //! Per-user startup and File Explorer integration for each data file.
-use crate::localization::io_reason;
 use crate::installed_profile::InstalledProfile;
+use crate::localization::io_reason;
 use std::{
     path::{Path, PathBuf},
     ptr::null_mut,

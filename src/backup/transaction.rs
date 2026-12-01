@@ -211,7 +211,8 @@ pub(crate) fn recover_unlocked(data: &Path) -> Result<(), String> {
                 if let Some(bytes) = old {
                     #[cfg(windows)]
                     if in_place {
-                        crate::installed_profile::write_contents(&live, &bytes).map_err(io_reason)?;
+                        crate::installed_profile::write_contents(&live, &bytes)
+                            .map_err(io_reason)?;
                         continue;
                     }
                     write_atomic(&live, |f| f.write_all(&bytes))?;

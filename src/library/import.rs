@@ -35,9 +35,7 @@ pub fn import_shortcuts(path: &Path) -> Result<ShortcutImport, String> {
     let mut bytes = Vec::new();
     std::fs::File::open(path)
         .and_then(|file| file.take(16 * 1024 * 1024 + 1).read_to_end(&mut bytes))
-        .map_err(|error| {
-            crate::localization::file_error("ui.read_launch_items_failed", error)
-        })?;
+        .map_err(|error| crate::localization::file_error("ui.read_launch_items_failed", error))?;
     decode_shortcut_import(&bytes)
 }
 
