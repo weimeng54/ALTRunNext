@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 
 //! Versioned archives for the portable profile. Archive names never become paths.
+use crate::localization::io_reason;
 use crate::{Entry, library, preferences::Preferences, usage::Usage};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -102,7 +103,7 @@ impl Backup {
         }
         let [shortcuts, settings, history] = profile;
         let shortcuts = if contents.items {
-            shortcuts.ok_or_else(|| io_error(data.display()))?
+            shortcuts.ok_or_else(|| missing_file(data))?
         } else {
             Vec::new()
         };
@@ -194,9 +195,9 @@ impl Backup {
     pub fn load_restore_source(path: &Path) -> Result<Self, String> {
         let mut signature = [0; 4];
         let size = File::open(path)
-            .map_err(io_error)?
+            .map_err(io_reason)?
             .read(&mut signature)
-            .map_err(io_error)?;
+            .map_err(io_reason)?;
         if signature[..size].starts_with(b"PK")
             || path
                 .extension()
@@ -243,7 +244,7 @@ impl Backup {
     }
 
     pub fn write(&self, path: &Path) -> Result<(), String> {
-        let manifest = serde_json::to_vec(&self.manifest).map_err(io_error)?;
+        let manifest = serde_json::to_vec(&self.manifest).map_err(|_| "backup.create_retry")?;
         let settings = self.settings.text();
         let contents = self.contents();
         let mut entries: Vec<(&str, &[u8])> = vec![(MANIFEST, &manifest)];
@@ -331,22 +332,22 @@ fn file(path: &Path, entry: &str) -> Result<Option<Vec<u8>>, String> {
 }
 
 fn required(path: &Path, entry: &str) -> Result<Vec<u8>, String> {
-    file(path, entry)?.ok_or_else(|| io_error(path.display()))
+    file(path, entry)?.ok_or_else(|| missing_file(path))
 }
 
 fn read_bounded(path: &Path, limit: usize) -> Result<Option<Vec<u8>>, String> {
     let file = match File::open(path) {
         Ok(file) => file,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(err) => return Err(io_error(err)),
+        Err(err) => return Err(io_reason(err)),
     };
-    if !file.metadata().map_err(io_error)?.is_file() {
-        return Err(io_error(path.display()));
+    if !file.metadata().map_err(io_reason)?.is_file() {
+        return Err("error.choose_file".into());
     }
     let mut bytes = Vec::new();
     file.take((limit + 1) as u64)
         .read_to_end(&mut bytes)
-        .map_err(io_error)?;
+        .map_err(io_reason)?;
     validate_size(path, bytes.len(), limit)?;
     Ok(Some(bytes))
 }
@@ -370,8 +371,11 @@ fn invalid() -> String {
     "backup.invalid".into()
 }
 
-fn io_error(error: impl std::fmt::Display) -> String {
-    crate::localization::message("backup.file_error", &[("detail", &error.to_string())])
+fn missing_file(path: &Path) -> String {
+    crate::localization::message(
+        "backup.required_file_missing",
+        &[("file", &path.to_string_lossy())],
+    )
 }
 
 #[cfg(test)]

@@ -227,6 +227,52 @@ pub fn tr(key: &str) -> String {
     current().text(key).to_owned()
 }
 
+/// Returns a message key so the receiving window can translate it.
+pub fn io_reason(error: std::io::Error) -> String {
+    use std::io::ErrorKind::*;
+
+    #[cfg(windows)]
+    if matches!(
+        error.raw_os_error().map(|code| code as u32),
+        Some(windows_sys::Win32::Foundation::ERROR_SHARING_VIOLATION
+            | windows_sys::Win32::Foundation::ERROR_LOCK_VIOLATION)
+    ) {
+        return "error.file_in_use".into();
+    }
+    match error.kind() {
+        NotFound | NotADirectory => "error.file_missing",
+        PermissionDenied => "error.access_denied",
+        ReadOnlyFilesystem => "error.read_only",
+        StorageFull => "error.disk_full",
+        AlreadyExists => "error.file_exists",
+        IsADirectory | InvalidInput => "error.choose_file",
+        ResourceBusy | WouldBlock => "error.file_in_use",
+        _ => "error.io_retry",
+    }
+    .into()
+}
+
+pub(crate) fn file_error(key: &str, error: std::io::Error) -> String {
+    message(key, &[("reason", &tr(&io_reason(error)))])
+}
+
+#[cfg(test)]
+#[test]
+fn file_errors_have_readable_localized_reasons() {
+    use std::io::ErrorKind;
+
+    for (kind, expected) in [
+        (ErrorKind::PermissionDenied, "error.access_denied"),
+        (ErrorKind::NotFound, "error.file_missing"),
+        (ErrorKind::StorageFull, "error.disk_full"),
+        (ErrorKind::Other, "error.io_retry"),
+    ] {
+        let key = io_reason(kind.into());
+        assert_eq!(key, expected);
+        assert!(is_key(&key));
+    }
+}
+
 pub fn message(key: &str, args: &[(&str, &str)]) -> String {
     let language = current();
     interpolate(language.text(key), args)

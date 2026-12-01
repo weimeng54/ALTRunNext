@@ -229,7 +229,7 @@ pub fn is_executable(path: &Path) -> bool {
 }
 
 pub fn absolute_path(path: &Path) -> Result<String, String> {
-    let path = std::path::absolute(path).map_err(|e| e.to_string())?;
+    let path = std::path::absolute(path).map_err(crate::localization::io_reason)?;
     let text = path.to_str().ok_or("ui.the_path_is_not_valid_unicode")?;
     if !valid_absolute_path(text) {
         return Err("ui.the_path_contains_invalid_characters".into());

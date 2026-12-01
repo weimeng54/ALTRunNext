@@ -19,6 +19,8 @@
 
 ### 变更 / Changed
 
+- 启动、保存、导入和安装失败时显示简短的提示。\
+  Launch, save, import and installation failures now show short, readable messages.
 - 「窗口位置」使用独立的自动隐藏开关，默认关闭。开启后可设置 1 至 59 秒，默认 3 秒。\
   Window Position has a dedicated auto-hide switch, off by default, with a delay of 1 to 59 seconds and a default of 3 seconds.
 - 搜索时启动面板保持固定高度，切换到其他应用时自动收起。搜索框为空时保留占位提示，无匹配结果时可按 Enter 将当前输入用作快捷项。\

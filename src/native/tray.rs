@@ -216,7 +216,7 @@ pub(super) fn finish_restore() {
 
 fn start_replacement(path: &std::path::Path, enabled: bool) -> Result<(), String> {
     std::env::current_exe()
-        .map_err(|e| e.to_string())
+        .map_err(crate::localization::io_reason)
         .and_then(|exe| {
             use std::os::windows::process::CommandExt;
             let mut command = std::process::Command::new(exe);
@@ -234,6 +234,6 @@ fn start_replacement(path: &std::path::Path, enabled: bool) -> Result<(), String
                 .creation_flags(0x08000000)
                 .spawn()
                 .map(|_| ())
-                .map_err(|e| e.to_string())
+                .map_err(crate::localization::io_reason)
         })
 }

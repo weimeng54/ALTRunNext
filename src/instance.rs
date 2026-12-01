@@ -40,7 +40,7 @@ pub fn acquire(path: &Path, paths: &[PathBuf]) -> Result<Option<Instance>, Strin
             wide(&format!("Local\\ALTRunModern.{identity:016x}")).as_ptr(),
         );
         if handle.is_null() {
-            return Err("ui.could_not_create_the_instance_lock".into());
+            return Err("error.reopen_altrunnext".into());
         }
         if GetLastError() != ERROR_ALREADY_EXISTS {
             return Ok(Some(Instance { handle, identity }));

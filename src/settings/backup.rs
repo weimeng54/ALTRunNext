@@ -90,7 +90,7 @@ fn work(hwnd: HWND, job: impl FnOnce() -> Complete + Send + 'static) {
     if let Err(error) = result {
         WORK.with(|work| work.borrow_mut().take());
         unsafe { EnableWindow(GetDlgItem(hwnd, BACKUP_MENU as i32), 1) };
-        status(&error.to_string());
+        status(&localization::io_reason(error));
     }
 }
 

@@ -1,8 +1,8 @@
 // Copyright (c) 2026 GPT-6.1 Sol
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 
-use super::{Backup, Contents, RestoreSelection, io_error};
-use crate::Entry;
+use super::{Backup, Contents, RestoreSelection};
+use crate::{Entry, localization::io_reason};
 use std::{
     fs::{self, File, OpenOptions},
     io::{ErrorKind, Write},
@@ -19,10 +19,10 @@ fn write_file(
         .create_new(true)
         .write(true)
         .open(path)
-        .map_err(io_error)?;
+        .map_err(io_reason)?;
     writer(&mut file)
         .and_then(|()| file.sync_all())
-        .map_err(io_error)
+        .map_err(io_reason)
 }
 
 #[cfg(windows)]
@@ -62,7 +62,7 @@ pub(crate) fn write_atomic(
 ) -> Result<(), String> {
     let stage = path.with_file_name(format!(".altrun-write-{}", crate::library::new_id()));
     let result =
-        write_file(&stage, writer).and_then(|()| move_into_place(path, &stage).map_err(io_error));
+        write_file(&stage, writer).and_then(|()| move_into_place(path, &stage).map_err(io_reason));
     let _ = fs::remove_file(stage);
     result
 }
@@ -94,17 +94,17 @@ fn adjacent(data: &Path) -> PathBuf {
 fn replace_target(path: &Path, stage: &Path) -> Result<(), String> {
     #[cfg(windows)]
     if crate::installed_profile::auxiliary(path).is_some() {
-        let bytes = fs::read(stage).map_err(io_error)?;
-        return crate::installed_profile::write_contents(path, &bytes).map_err(io_error);
+        let bytes = fs::read(stage).map_err(io_reason)?;
+        return crate::installed_profile::write_contents(path, &bytes).map_err(io_reason);
     }
-    move_into_place(path, stage).map_err(io_error)
+    move_into_place(path, stage).map_err(io_reason)
 }
 
 fn regular(path: &Path, directory: bool) -> Result<bool, String> {
     let meta = match fs::symlink_metadata(path) {
         Ok(meta) => meta,
         Err(err) if err.kind() == ErrorKind::NotFound => return Ok(false),
-        Err(err) => return Err(io_error(err)),
+        Err(err) => return Err(io_reason(err)),
     };
     if (if directory {
         meta.is_dir()
@@ -119,12 +119,12 @@ fn regular(path: &Path, directory: bool) -> Result<bool, String> {
                 & windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT
                 != 0
             {
-                return Err(io_error(path.display()));
+                return Err(super::invalid());
             }
         }
         return Ok(true);
     }
-    Err(io_error(path.display()))
+    Err(super::invalid())
 }
 
 fn ready_marker(dir: &Path) -> PathBuf {
@@ -137,7 +137,7 @@ fn clean(dir: &Path) -> Result<(), String> {
         ".altrun-restore-finished-{}",
         crate::library::new_id()
     ));
-    move_into_place(&done, dir).map_err(io_error)?;
+    move_into_place(&done, dir).map_err(io_reason)?;
     let _ = fs::remove_dir_all(done);
     Ok(())
 }
@@ -211,13 +211,12 @@ pub(crate) fn recover_unlocked(data: &Path) -> Result<(), String> {
                 if let Some(bytes) = old {
                     #[cfg(windows)]
                     if in_place {
-                        crate::installed_profile::write_contents(&live, &bytes)
-                            .map_err(io_error)?;
+                        crate::installed_profile::write_contents(&live, &bytes).map_err(io_reason)?;
                         continue;
                     }
                     write_atomic(&live, |f| f.write_all(&bytes))?;
                 } else {
-                    fs::remove_file(&live).map_err(io_error)?;
+                    fs::remove_file(&live).map_err(io_reason)?;
                 }
             }
         }
@@ -234,10 +233,10 @@ pub(crate) fn recover_unlocked(data: &Path) -> Result<(), String> {
                 for name in [super::BACKGROUND, super::SOUND] {
                     let path = media.join(name);
                     if regular(&path, false)? {
-                        fs::remove_file(path).map_err(io_error)?;
+                        fs::remove_file(path).map_err(io_reason)?;
                     }
                 }
-                fs::remove_dir(media).map_err(io_error)?;
+                fs::remove_dir(media).map_err(io_reason)?;
             }
         }
     }
@@ -287,7 +286,7 @@ fn apply_restore(
         "ALTRunNext-before-restore-{}.zip",
         crate::library::new_id()
     ));
-    fs::create_dir(&dir).map_err(io_error)?;
+    fs::create_dir(&dir).map_err(io_reason)?;
     let media_name = format!("altrun-media-{}", crate::library::new_id());
     let media_path = root.join(&media_name);
     let media_relative = media_path
@@ -344,7 +343,7 @@ fn apply_restore(
         }
         write_atomic(&ready_marker(&dir), |_| Ok(()))?;
         if bg.is_some() || sound.is_some() {
-            fs::create_dir(&media_path).map_err(io_error)?;
+            fs::create_dir(&media_path).map_err(io_reason)?;
             if let Some(bytes) = bg {
                 write_file(&media_path.join(super::BACKGROUND), |f| f.write_all(&bytes))?;
             }

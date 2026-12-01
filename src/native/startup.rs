@@ -18,13 +18,13 @@ pub(crate) fn run() -> Result<(), String> {
         };
         crate::ui::geometry::set_test_dpi(dpi);
     }
-    let exe = std::env::current_exe().map_err(|error| error.to_string())?;
+    let exe = std::env::current_exe().map_err(crate::localization::io_reason)?;
     let explicit_data = args
         .iter()
         .position(|arg| arg == "--data")
         .map(|i| {
-            std::path::absolute(args.get(i + 1).ok_or("--data needs a path")?)
-                .map_err(|error| error.to_string())
+            std::path::absolute(args.get(i + 1).ok_or("error.choose_file")?)
+                .map_err(crate::localization::io_reason)
         })
         .transpose()?;
     let installed =
@@ -50,7 +50,7 @@ pub(crate) fn run() -> Result<(), String> {
                 .collect::<Result<Vec<_>, _>>()
         })
         .transpose()
-        .map_err(|error| error.to_string())?
+        .map_err(crate::localization::io_reason)?
         .unwrap_or_default();
     let Some(instance_lock) = crate::instance::acquire(&data_path, &intake)? else {
         return Ok(());
@@ -67,11 +67,13 @@ pub(crate) fn run() -> Result<(), String> {
     crate::localization::set_active(&preferences.get("Lang"));
     theme::publish(&preferences);
     theme::install(&preferences);
-    let seed_defaults =
-        !data_path.try_exists().map_err(|error| error.to_string())? && explicit_data.is_none();
+    let seed_defaults = !data_path
+        .try_exists()
+        .map_err(crate::localization::io_reason)?
+        && explicit_data.is_none();
     let entries = if seed_defaults {
         if let Some(directory) = data_path.parent() {
-            std::fs::create_dir_all(directory).map_err(|error| error.to_string())?;
+            std::fs::create_dir_all(directory).map_err(crate::localization::io_reason)?;
         }
         let entries = altrun_probe::installed_profile::default_entries()?;
         altrun_probe::library::Snapshot::new(data_path.clone(), entries.clone())?.save(&entries)?;
@@ -132,7 +134,7 @@ pub(crate) fn run() -> Result<(), String> {
         wc.hCursor = LoadCursorW(null_mut(), IDC_ARROW);
         wc.hIcon = crate::ui::app_icon(GetSystemMetrics(SM_CXICON));
         if RegisterClassW(&wc) == 0 {
-            return Err("Cannot register native window".into());
+            return Err("error.reopen_altrunnext".into());
         }
         let hwnd = CreateWindowExW(
             WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
@@ -149,7 +151,7 @@ pub(crate) fn run() -> Result<(), String> {
             std::ptr::null(),
         );
         if hwnd.is_null() {
-            return Err("Cannot create native window".into());
+            return Err("error.reopen_altrunnext".into());
         }
         crate::instance::publish(hwnd, instance_lock.identity);
         DragAcceptFiles(hwnd, 1);
@@ -254,7 +256,7 @@ pub(crate) fn run() -> Result<(), String> {
             .iter()
             .any(|h| h.is_null())
         {
-            return Err("Cannot create native controls".into());
+            return Err("error.reopen_altrunnext".into());
         }
         for child in [title, edit, list, command, empty] {
             SendMessageW(child, WM_SETFONT, font as WPARAM, 0);

@@ -43,6 +43,14 @@ fn supports_elevation(file: &str) -> bool {
     }
 }
 
+fn launch_failure(code: u32, elevated: bool) -> &'static str {
+    if elevated && code == ERROR_CANCELLED {
+        "ui.administrator_launch_cancelled"
+    } else {
+        "error.launch_failed"
+    }
+}
+
 fn execute_request_with(
     request: &LaunchRequest,
     mode: ShowMode,
@@ -68,10 +76,7 @@ fn execute_request_with(
     unsafe {
         let hr = CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED as u32);
         if hr < 0 {
-            return Err(crate::localization::message(
-                "ui.could_not_initialize_the_launch_service_0x",
-                &[("code", &format!("{:08X}", hr as u32))],
-            ));
+            return Err("error.launch_failed".into());
         }
         let mut info: SHELLEXECUTEINFOW = zeroed();
         info.cbSize = std::mem::size_of_val(&info) as u32;
@@ -93,13 +98,35 @@ fn execute_request_with(
         CoUninitialize();
         if ok != 0 {
             Ok(())
-        } else if run_as_admin && error == ERROR_CANCELLED {
-            Err("ui.administrator_launch_cancelled".into())
         } else {
-            Err(crate::localization::message(
-                "ui.could_not_launch_error_error_check_the",
-                &[("error", &error.to_string())],
-            ))
+            Err(launch_failure(error, run_as_admin).into())
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows_sys::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SXS_CANT_GEN_ACTCTX};
+
+    #[test]
+    fn launch_errors_use_short_messages_without_system_codes() {
+        let cases = [
+            (ERROR_SXS_CANT_GEN_ACTCTX, false, "error.launch_failed"),
+            (ERROR_FILE_NOT_FOUND, false, "error.launch_failed"),
+            (ERROR_CANCELLED, true, "ui.administrator_launch_cancelled"),
+            (u32::MAX, false, "error.launch_failed"),
+        ];
+        for (code, elevated, expected) in cases {
+            let key = launch_failure(code, elevated);
+            assert_eq!(key, expected);
+            assert!(altrun_probe::localization::is_key(key));
+        }
+        altrun_probe::localization::install("zh-Hans");
+        assert_eq!(
+            altrun_probe::localization::tr(launch_failure(ERROR_SXS_CANT_GEN_ACTCTX, false)),
+            "无法启动，请检查命令或文件路径。"
+        );
+        altrun_probe::localization::follow_active();
     }
 }

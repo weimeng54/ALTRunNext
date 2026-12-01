@@ -40,12 +40,12 @@ pub(crate) fn copy_text(owner: HWND, value: &str) -> Result<(), String> {
     unsafe {
         let handle = GlobalAlloc(GMEM_MOVEABLE, bytes.len() * 2);
         if handle.is_null() {
-            return Err("ui.could_not_allocate_clipboard_memory".into());
+            return Err("ui.could_not_write_to_the_clipboard".into());
         }
         let pointer = GlobalLock(handle) as *mut u16;
         if pointer.is_null() {
             GlobalFree(handle);
-            return Err("ui.could_not_access_clipboard_memory".into());
+            return Err("ui.could_not_write_to_the_clipboard".into());
         }
         std::ptr::copy_nonoverlapping(bytes.as_ptr(), pointer, bytes.len());
         GlobalUnlock(handle);

@@ -8,12 +8,11 @@ LangString WaitHint ${LANG_SIMPCHINESE} "请退出下列程序。全部退出后
 Var WaitPaths
 
 Function CheckRunning
-    nsExec::ExecToStack '"${PACKAGE_WORK}\RunningApps.exe" "$INSTDIR\ALTRunNext.exe" "${PACKAGE_WORK}\running.txt"'
+    nsExec::Exec '"${PACKAGE_WORK}\RunningApps.exe" "$INSTDIR\ALTRunNext.exe" "${PACKAGE_WORK}\running.txt"'
     Pop $0
-    Pop $1
     ${If} $0 != 0
     ${AndIf} $0 != 32
-        MessageBox MB_ICONSTOP|MB_OK "$(Failed)$\r$\n$1" /SD IDOK
+        MessageBox MB_ICONSTOP|MB_OK "$(CheckFailed)" /SD IDOK
         SetErrorLevel 1
         Quit
     ${EndIf}

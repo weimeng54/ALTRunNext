@@ -12,10 +12,7 @@ pub fn read(path: &Path) -> Result<Vec<Bookmark>, String> {
     std::fs::File::open(path)
         .and_then(|file| file.take(MAX_BYTES as u64 + 1).read_to_end(&mut bytes))
         .map_err(|error| {
-            crate::localization::message(
-                "ui.could_not_read_shortcuts_error",
-                &[("error", &error.to_string())],
-            )
+            crate::localization::file_error("ui.read_bookmarks_failed", error)
         })?;
     parse(&bytes)
 }

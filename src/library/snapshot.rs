@@ -26,11 +26,8 @@ impl Snapshot {
     pub fn open(path: &Path) -> Result<Self, String> {
         #[cfg(windows)]
         let _guard = crate::installed_profile::lock(path)?;
-        let bytes = std::fs::read(path).map_err(|e| {
-            crate::localization::message(
-                "ui.could_not_read_shortcuts_error",
-                &[("error", &e.to_string())],
-            )
+        let bytes = std::fs::read(path).map_err(|error| {
+            crate::localization::file_error("ui.read_launch_items_failed", error)
         })?;
         if bytes.len() > 16 * 1024 * 1024 {
             return Err("ui.the_shortcuts_file_exceeds_16_mib".into());
@@ -50,7 +47,7 @@ impl Snapshot {
         let current = match std::fs::read(&self.path) {
             Ok(b) => Some(b),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-            Err(e) => return Err(e.to_string()),
+            Err(e) => return Err(crate::localization::io_reason(e)),
         };
         if current != self.original {
             return Err("ui.the_data_file_changed_outside_altrunnext_keep".into());
@@ -78,25 +75,16 @@ impl Snapshot {
                 let _ = std::fs::remove_file(&self.0);
             }
         }
+        let write_failed = |error| crate::localization::file_error("ui.save_launch_items_failed", error);
         let mut file = std::fs::OpenOptions::new()
             .create_new(true)
             .write(true)
             .open(&stage)
-            .map_err(|e| {
-                crate::localization::message(
-                    "ui.could_not_create_a_temporary_file_e",
-                    &[("e", &e.to_string())],
-                )
-            })?;
+            .map_err(write_failed)?;
         let _cleanup = Cleanup(stage.clone());
         file.write_all(content.as_bytes())
             .and_then(|_| file.sync_all())
-            .map_err(|e| {
-                crate::localization::message(
-                    "ui.could_not_write_the_changes_the_original",
-                    &[("e", &e.to_string())],
-                )
-            })?;
+            .map_err(write_failed)?;
         drop(file);
         replace(&stage, &self.path, self.original.is_some())?;
         self.original = Some(content.into_bytes());
@@ -108,7 +96,7 @@ pub(crate) fn replace(stage: &Path, destination: &Path, existed: bool) -> Result
     #[cfg(windows)]
     {
         use std::os::windows::ffi::OsStrExt;
-        use windows_sys::Win32::{Foundation::GetLastError, Storage::FileSystem::*};
+        use windows_sys::Win32::Storage::FileSystem::*;
         let wide = |p: &Path| {
             p.as_os_str()
                 .encode_wide()
@@ -132,9 +120,8 @@ pub(crate) fn replace(stage: &Path, destination: &Path, existed: bool) -> Result
             }
         };
         if ok == 0 {
-            return Err(crate::localization::message(
-                "ui.could_not_save_error_code_keep_a",
-                &[("code", &unsafe { GetLastError() }.to_string())],
+            return Err(crate::localization::io_reason(
+                std::io::Error::last_os_error(),
             ));
         }
         Ok(())

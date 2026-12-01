@@ -1,6 +1,7 @@
 // Copyright (c) 2026 GPT-6.2 Sol
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 
+use crate::localization::io_reason;
 use std::{
     fs::{self, File, OpenOptions},
     io::{self, ErrorKind, Read, Seek, Write},
@@ -32,12 +33,9 @@ pub(crate) fn lock(path: &Path) -> Result<Option<Guard>, String> {
     let Some(directory) = auxiliary(path) else {
         return Ok(None);
     };
-    let metadata = fs::symlink_metadata(&directory).map_err(|error| error.to_string())?;
+    let metadata = fs::symlink_metadata(&directory).map_err(io_reason)?;
     if !metadata.is_dir() || metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-        return Err(format!(
-            "Invalid installed storage: {}",
-            directory.display()
-        ));
+        return Err("error.repair_altrunnext".into());
     }
     let file = OpenOptions::new()
         .read(true)
@@ -45,8 +43,8 @@ pub(crate) fn lock(path: &Path) -> Result<Option<Guard>, String> {
         .create(true)
         .truncate(false)
         .open(directory.join("profile.lock"))
-        .map_err(|error| error.to_string())?;
-    file.lock().map_err(|error| error.to_string())?;
+        .map_err(io_reason)?;
+    file.lock().map_err(io_reason)?;
     let guard = Guard {
         _file: file,
         directory,
@@ -68,7 +66,7 @@ impl Guard {
     fn finish(&self, journal: &Path) -> Result<(), String> {
         // Detach the intent after the new contents have reached disk.
         let retired = self.directory.join("write-finished");
-        crate::backup::move_into_place(&retired, journal).map_err(|error| error.to_string())?;
+        crate::backup::move_into_place(&retired, journal).map_err(io_reason)?;
         let _ = fs::remove_file(retired);
         Ok(())
     }
@@ -78,9 +76,9 @@ impl Guard {
         let original = match fs::read(&journal) {
             Ok(original) => original,
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
-            Err(error) => return Err(error.to_string()),
+            Err(error) => return Err(io_reason(error)),
         };
-        write_contents(target, &original).map_err(|error| error.to_string())?;
+        write_contents(target, &original).map_err(io_reason)?;
         self.finish(&journal)
     }
 
@@ -93,10 +91,10 @@ impl Guard {
         if contents == original {
             return Ok(());
         }
-        let mut file = open_profile_file(target).map_err(|error| error.to_string())?;
+        let mut file = open_profile_file(target).map_err(io_reason)?;
         let mut actual = Vec::new();
         file.read_to_end(&mut actual)
-            .map_err(|error| error.to_string())?;
+            .map_err(io_reason)?;
         if actual != original {
             return Err(crate::localization::message(
                 "ui.file_changed_outside_altrunnext_the_file_was",
@@ -106,10 +104,10 @@ impl Guard {
         let journal = self.journal(target);
         crate::backup::write_atomic(&journal, |pending| pending.write_all(original))?;
         let result = write_to(&mut file, contents)
-            .map_err(|error| error.to_string())
+            .map_err(io_reason)
             .and_then(|()| self.finish(&journal));
         if let Err(error) = result {
-            write_to(&mut file, original).map_err(|error| error.to_string())?;
+            write_to(&mut file, original).map_err(io_reason)?;
             self.finish(&journal)?;
             return Err(error);
         }

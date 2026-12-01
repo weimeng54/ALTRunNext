@@ -51,8 +51,14 @@ LangString PackageBusy ${LANG_ENGLISH} "Another ALTRunNext installation or unins
 LangString PackageBusy ${LANG_SIMPCHINESE} "另一个 ALTRunNext 安装或卸载操作正在进行。"
 LangString Destination ${LANG_ENGLISH} "Choose an empty folder for a first install or use the previously registered installation folder to upgrade."
 LangString Destination ${LANG_SIMPCHINESE} "首次安装请选择空文件夹。升级时请使用原安装目录。"
-LangString Failed ${LANG_ENGLISH} "Could not complete the operation."
-LangString Failed ${LANG_SIMPCHINESE} "操作未能完成。"
+LangString CheckFailed ${LANG_ENGLISH} "Could not check whether ALTRunNext is running. Please close it and try again."
+LangString CheckFailed ${LANG_SIMPCHINESE} "无法检查 ALTRunNext 是否正在运行，请退出程序后重试。"
+LangString InstallFailed ${LANG_ENGLISH} "Installation failed. Check the installation folder and try again."
+LangString InstallFailed ${LANG_SIMPCHINESE} "安装失败，请检查安装目录后重试。"
+LangString RemoveFailed ${LANG_ENGLISH} "Uninstall failed. Please try again."
+LangString RemoveFailed ${LANG_SIMPCHINESE} "卸载失败，请重试。"
+LangString OpenFailed ${LANG_ENGLISH} "Installation complete. Open ALTRunNext from the installation folder."
+LangString OpenFailed ${LANG_SIMPCHINESE} "安装已完成，请从安装目录打开 ALTRunNext。"
 
 Var Purge
 Var Check
@@ -94,15 +100,14 @@ Function un.ReadProfile
 FunctionEnd
 
 Function un.CheckTarget
-    nsExec::ExecToStack '"${PACKAGE_WORK}\RunningApps.exe" --check-target "$INSTDIR\ALTRunNext.exe"'
+    nsExec::Exec '"${PACKAGE_WORK}\RunningApps.exe" --check-target "$INSTDIR\ALTRunNext.exe"'
     Pop $0
-    Pop $1
     ${If} $0 == 32
         MessageBox MB_OK|MB_ICONINFORMATION "$(Busy)" /SD IDOK
         SetErrorLevel 32
         Quit
     ${ElseIf} $0 != 0
-        MessageBox MB_OK|MB_ICONSTOP "$(Failed)$\r$\n$1" /SD IDOK
+        MessageBox MB_OK|MB_ICONSTOP "$(CheckFailed)" /SD IDOK
         SetErrorLevel 1
         Quit
     ${EndIf}
@@ -132,11 +137,9 @@ FunctionEnd
     !if "${Mode}" == "Install"
     apply_${Mode}:
     !endif
-    nsExec::ExecToStack '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "${PACKAGE_WORK}\machine-package.ps1" -Mode ${Mode} -Directory "$INSTDIR\." -Version "${VERSION}" -Purge $Purge -Options $Options'
+    nsExec::Exec '"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "${PACKAGE_WORK}\machine-package.ps1" -Mode ${Mode} -Directory "$INSTDIR\." -Version "${VERSION}" -Purge $Purge -Options $Options'
     Pop $0
-    Pop $1
     ${If} $0 != 0
-        DetailPrint "$1"
         ${If} $0 == 32
             ${IfNot} ${Silent}
                 !if "${Mode}" == "Install"
@@ -153,7 +156,7 @@ FunctionEnd
         ${ElseIf} $0 == 3
             StrCpy $1 "$(Destination)"
         ${Else}
-            StrCpy $1 "$(Failed)$\r$\n$1"
+            StrCpy $1 "$(${Mode}Failed)"
         ${EndIf}
         MessageBox MB_OK|MB_ICONSTOP "$1" /SD IDOK
         SetErrorLevel 1
@@ -168,11 +171,10 @@ FunctionEnd
 Function .onGUIEnd
     ${If} $OpenAfterClose == 16
     ${AndIfNot} ${Silent}
-        nsExec::ExecToStack '"${PACKAGE_WORK}\RunningApps.exe" --open-installed "$INSTDIR\ALTRunNext.exe"'
+        nsExec::Exec '"${PACKAGE_WORK}\RunningApps.exe" --open-installed "$INSTDIR\ALTRunNext.exe"'
         Pop $0
-        Pop $1
         ${If} $0 != 0
-            MessageBox MB_OK|MB_ICONEXCLAMATION "$(Failed)$\r$\n$1"
+            MessageBox MB_OK|MB_ICONEXCLAMATION "$(OpenFailed)"
         ${EndIf}
     ${EndIf}
 FunctionEnd

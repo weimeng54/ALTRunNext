@@ -10,17 +10,23 @@ pub fn parse_entries(input: &str) -> Result<Vec<Entry>, String> {
         .enumerate()
         .filter(|(_, line)| !line.trim().is_empty())
         .map(|(i, line)| {
+            let invalid_row = || {
+                crate::localization::message(
+                    "ui.the_shortcut_on_line_row_has_an",
+                    &[("row", &(i + 1).to_string())],
+                )
+            };
             let fields: Vec<_> = line.split('\t').collect();
             if !(4..=12).contains(&fields.len()) || fields[0].is_empty() {
-                return Err(format!("Invalid dataset row {}", i + 1));
+                return Err(invalid_row());
             }
             if !matches!(fields.get(8).copied().unwrap_or("1"), "0" | "1") {
-                return Err(format!("Invalid enabled flag at row {}", i + 1));
+                return Err(invalid_row());
             }
             let run_as_admin = match fields.get(11).copied() {
                 None | Some("0") => false,
                 Some("1") => true,
-                _ => return Err(format!("Invalid administrator flag at row {}", i + 1)),
+                _ => return Err(invalid_row()),
             };
             Ok(Entry {
                 alias: fields[0].into(),
@@ -28,7 +34,7 @@ pub fn parse_entries(input: &str) -> Result<Vec<Entry>, String> {
                 command: fields[2].into(),
                 frequency: fields[3]
                     .parse()
-                    .map_err(|_| format!("Invalid frequency at row {}", i + 1))?,
+                    .map_err(|_| invalid_row())?,
                 id: fields
                     .get(5)
                     .copied()
@@ -71,7 +77,7 @@ pub fn parse_entries(input: &str) -> Result<Vec<Entry>, String> {
             }
             let mut ids = std::collections::HashSet::new();
             if rows.iter().any(|e| !ids.insert(&e.id)) {
-                Err("Duplicate shortcut identity".into())
+                Err("error.duplicate_launch_item".into())
             } else {
                 Ok(rows)
             }
@@ -121,11 +127,11 @@ pub fn serialize(entries: &[Entry]) -> Result<String, String> {
 pub fn decode(bytes: &[u8]) -> Result<String, String> {
     if let Some(raw) = bytes.strip_prefix(&[0xef, 0xbb, 0xbf]) {
         return String::from_utf8(raw.to_vec())
-            .map_err(|_| "ui.the_utf_8_file_contains_invalid_characters".into());
+            .map_err(|_| "ui.use_utf_8_or_utf_16_text".into());
     }
     if bytes.starts_with(&[0xff, 0xfe]) || bytes.starts_with(&[0xfe, 0xff]) {
         if !bytes.len().is_multiple_of(2) {
-            return Err("ui.the_utf_16_file_has_an_invalid".into());
+            return Err("ui.use_utf_8_or_utf_16_text".into());
         }
         let be = bytes[0] == 0xfe;
         let text: Vec<_> = bytes[2..]
@@ -140,8 +146,7 @@ pub fn decode(bytes: &[u8]) -> Result<String, String> {
                 }
             })
             .collect();
-        return String::from_utf16(&text)
-            .map_err(|_| "ui.the_utf_16_file_contains_invalid_characters".into());
+        return String::from_utf16(&text).map_err(|_| "ui.use_utf_8_or_utf_16_text".into());
     }
     if let Ok(text) = std::str::from_utf8(bytes) {
         return Ok(text.into());

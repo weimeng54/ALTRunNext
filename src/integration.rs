@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 
 //! Per-user startup and File Explorer integration for each data file.
+use crate::localization::io_reason;
 use crate::installed_profile::InstalledProfile;
 use std::{
     path::{Path, PathBuf},
@@ -25,7 +26,7 @@ pub struct Integration {
 }
 impl Integration {
     pub fn for_data(data: &Path) -> Result<Self, String> {
-        let data = std::path::absolute(data).map_err(|e| e.to_string())?;
+        let data = std::path::absolute(data).map_err(io_reason)?;
         unsafe {
             let mut b = vec![0u16; 32768];
             if SHGetFolderPathW(null_mut(), 9, null_mut(), 0, b.as_mut_ptr()) < 0 {
@@ -34,7 +35,7 @@ impl Integration {
             let folder = PathBuf::from(String::from_utf16_lossy(
                 &b[..b.iter().position(|c| *c == 0).unwrap_or(0)],
             ));
-            let executable = std::env::current_exe().map_err(|e| e.to_string())?;
+            let executable = std::env::current_exe().map_err(io_reason)?;
             let installed = InstalledProfile::for_executable(&executable).is_some();
             let mut hash = 0u64;
             for byte in data.to_string_lossy().to_lowercase().bytes() {
@@ -108,9 +109,9 @@ impl Integration {
             if status == ERROR_FILE_NOT_FOUND {
                 Ok(None)
             } else if status != 0 {
-                Err(crate::localization::message(
-                    "ui.could_not_read_the_startup_entry_status",
-                    &[("status", &status.to_string())],
+                Err(crate::localization::file_error(
+                    "ui.startup_read_failed",
+                    std::io::Error::from_raw_os_error(status as i32),
                 ))
             } else {
                 let mut b = vec![0u16; 32768];
@@ -128,9 +129,9 @@ impl Integration {
                 if status == ERROR_FILE_NOT_FOUND {
                     Ok(None)
                 } else if status != 0 {
-                    Err(crate::localization::message(
-                        "ui.could_not_read_the_startup_entry_status",
-                        &[("status", &status.to_string())],
+                    Err(crate::localization::file_error(
+                        "ui.startup_read_failed",
+                        std::io::Error::from_raw_os_error(status as i32),
                     ))
                 } else {
                     Ok((kind == REG_SZ).then(|| {
@@ -157,9 +158,9 @@ impl Integration {
                 std::ptr::null_mut(),
             );
             if status != 0 {
-                return Err(crate::localization::message(
-                    "ui.could_not_change_the_startup_entry_status",
-                    &[("status", &status.to_string())],
+                return Err(crate::localization::file_error(
+                    "ui.startup_change_failed",
+                    std::io::Error::from_raw_os_error(status as i32),
                 ));
             }
             let status = if let Some(value) = value {
@@ -177,9 +178,9 @@ impl Integration {
             };
             RegCloseKey(key);
             if status != 0 && status != ERROR_FILE_NOT_FOUND {
-                return Err(crate::localization::message(
-                    "ui.could_not_update_the_startup_entry_status",
-                    &[("status", &status.to_string())],
+                return Err(crate::localization::file_error(
+                    "ui.startup_change_failed",
+                    std::io::Error::from_raw_os_error(status as i32),
                 ));
             }
             Ok(())
@@ -190,11 +191,7 @@ impl Integration {
     }
 
     fn link_state(&self) -> Result<LinkState, String> {
-        if !self
-            .send_to
-            .try_exists()
-            .map_err(|error| error.to_string())?
-        {
+        if !self.send_to.try_exists().map_err(io_reason)? {
             return Ok(LinkState::Other);
         }
         let link = crate::shell_link::read(&self.send_to)
@@ -220,13 +217,13 @@ impl Integration {
                 Ok(())
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(e) => Err(e.to_string()),
+            Err(e) => Err(io_reason(e)),
         }
     }
 
     fn create_link(&self) -> Result<(), String> {
         if let Some(directory) = self.send_to.parent() {
-            std::fs::create_dir_all(directory).map_err(|e| e.to_string())?;
+            std::fs::create_dir_all(directory).map_err(io_reason)?;
         }
         let working_directory = self
             .data

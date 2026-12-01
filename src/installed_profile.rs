@@ -4,6 +4,7 @@
 mod registration;
 mod storage;
 
+use crate::localization::io_reason;
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -30,18 +31,14 @@ impl InstalledProfile {
     }
 
     pub fn prepare(&self) -> Result<(), String> {
-        let guard = lock(&self.data)?.ok_or("Invalid installed profile path")?;
+        let guard = lock(&self.data)?.ok_or("error.repair_altrunnext")?;
         let initialized = self.data.with_file_name(AUXILIARY).join("initialized");
-        if initialized
-            .try_exists()
-            .map_err(|error| error.to_string())?
-        {
+        if initialized.try_exists().map_err(io_reason)? {
             return Ok(());
         }
-        let entries = fs::read(&self.data).map_err(|error| error.to_string())?;
+        let entries = fs::read(&self.data).map_err(io_reason)?;
         if entries.is_empty() {
-            let settings =
-                fs::read(self.data.with_file_name(FILES[1])).map_err(|error| error.to_string())?;
+            let settings = fs::read(self.data.with_file_name(FILES[1])).map_err(io_reason)?;
             let settings =
                 crate::preferences::Preferences::parse(&crate::library::decode(&settings)?)?;
             crate::localization::set_active(&settings.get("Lang"));

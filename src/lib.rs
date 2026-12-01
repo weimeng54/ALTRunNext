@@ -28,7 +28,7 @@ pub fn windows_system_directory() -> Result<std::path::PathBuf, String> {
     loop {
         let size = unsafe { GetSystemDirectoryW(buffer.as_mut_ptr(), buffer.len() as u32) };
         if size == 0 {
-            return Err("Cannot resolve the Windows system directory".into());
+            return Err("error.launch_failed".into());
         }
         if size as usize >= buffer.len() {
             buffer.resize(size as usize + 1, 0);

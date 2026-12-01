@@ -81,8 +81,8 @@ pub(super) fn register_bindings(
                     .replace("{binding}", &binding));
                 }
                 return Err(crate::localization::message(
-                    "ui.could_not_register_binding_windows_error_error",
-                    &[("binding", &binding), ("error", &error.to_string())],
+                    "ui.hotkey_choose_another",
+                    &[("binding", &binding)],
                 ));
             }
             added.push(id);

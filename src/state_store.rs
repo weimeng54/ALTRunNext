@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 
 //! A serialized, coalescing writer. Disk access never happens on input/show.
+use crate::localization::io_reason;
 use crate::usage::{Usage, UsageChange};
 use std::{
     path::{Path, PathBuf},
@@ -31,7 +32,7 @@ impl TextFile {
         let original = match std::fs::read(path) {
             Ok(bytes) => Some(bytes),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-            Err(error) => return Err(error.to_string()),
+            Err(error) => return Err(io_reason(error)),
         };
         Ok(Self {
             path: path.into(),
@@ -50,7 +51,7 @@ impl TextFile {
         let current = match std::fs::read(&self.path) {
             Ok(b) => Some(b),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-            Err(e) => return Err(e.to_string()),
+            Err(e) => return Err(io_reason(e)),
         };
         if current != self.original {
             return Err(crate::localization::message(
@@ -75,11 +76,11 @@ impl TextFile {
             .write(true)
             .create_new(true)
             .open(&stage)
-            .map_err(|e| e.to_string())?;
+            .map_err(io_reason)?;
         let result = file
             .write_all(text.as_bytes())
             .and_then(|_| file.sync_all())
-            .map_err(|e| e.to_string());
+            .map_err(io_reason);
         drop(file);
         let result = result
             .and_then(|_| crate::library::replace(&stage, &self.path, self.original.is_some()));

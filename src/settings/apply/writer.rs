@@ -55,7 +55,11 @@ pub(super) fn persist(file: &mut TextFile, data: &Path, update: &Update) -> Resu
         let mut errors = vec![error];
         errors.extend(restore_system.err());
         errors.extend(restore_file.err());
-        return Err(errors.join("\n"));
+        return Err(errors
+            .iter()
+            .map(|error| localization::tr(error))
+            .collect::<Vec<_>>()
+            .join("\n"));
     }
     Ok(())
 }

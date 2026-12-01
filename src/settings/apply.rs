@@ -69,7 +69,7 @@ impl Writes {
                     }
                 }
             })
-            .map_err(|e| e.to_string())?;
+            .map_err(crate::localization::io_reason)?;
         Ok(Self {
             sender,
             results,

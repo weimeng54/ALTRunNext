@@ -44,7 +44,7 @@ pub(crate) fn effective_directory(explicit: &str, base: &Path) -> Result<PathBuf
     if directory.to_string_lossy().contains(['\0', '\r', '\n']) {
         return Err("ui.the_working_directory_contains_invalid_characters".into());
     }
-    std::path::absolute(directory).map_err(|e| e.to_string())
+    std::path::absolute(directory).map_err(crate::localization::io_reason)
 }
 
 pub(crate) fn is_network_path(path: &str) -> bool {
