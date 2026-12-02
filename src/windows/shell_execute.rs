@@ -51,6 +51,23 @@ fn launch_failure(code: u32, elevated: bool) -> &'static str {
     }
 }
 
+fn launch_verb(file: &str, run_as_admin: bool) -> Option<&'static str> {
+    if run_as_admin {
+        return Some("runas");
+    }
+    let path = std::path::Path::new(file);
+    if path
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("cpl"))
+        && (!file.contains(':') || path.is_absolute())
+    {
+        // The Control Panel file association can register an action other than "open".
+        None
+    } else {
+        Some("open")
+    }
+}
+
 fn execute_request_with(
     request: &LaunchRequest,
     mode: ShowMode,
@@ -82,8 +99,8 @@ fn execute_request_with(
         info.cbSize = std::mem::size_of_val(&info) as u32;
         info.fMask = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
         // lpVerb must outlive ShellExecuteExW, just like file and parameters.
-        let verb = wide(if run_as_admin { "runas" } else { "open" });
-        info.lpVerb = verb.as_ptr();
+        let verb = launch_verb(&request.file, run_as_admin).map(wide);
+        info.lpVerb = verb.as_ref().map_or(std::ptr::null(), |value| value.as_ptr());
         info.lpFile = file.as_ptr();
         info.lpParameters = parameters.as_ptr();
         info.lpDirectory = directory.as_ptr();
@@ -108,6 +125,18 @@ fn execute_request_with(
 mod tests {
     use super::*;
     use windows_sys::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SXS_CANT_GEN_ACTCTX};
+
+    #[test]
+    fn control_panel_files_use_the_default_shell_action() {
+        assert_eq!(launch_verb("appwiz.cpl", false), None);
+        assert_eq!(launch_verb(r"C:\Windows\System32\APPWIZ.CPL", false), None);
+        assert_eq!(launch_verb("notepad.exe", false), Some("open"));
+        assert_eq!(
+            launch_verb("https://example.com/item.cpl", false),
+            Some("open")
+        );
+        assert_eq!(launch_verb("notepad.exe", true), Some("runas"));
+    }
 
     #[test]
     fn launch_errors_use_short_messages_without_system_codes() {

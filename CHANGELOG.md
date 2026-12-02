@@ -6,6 +6,11 @@
 
 ## [未发布 / Unreleased]
 
+### 修复 / Fixed
+
+- 修复用 `appwiz.cpl` 等命令打开控制面板项目时启动失败的问题。\
+  Fixed launching Control Panel items such as `appwiz.cpl`.
+
 ## [1.0.0] - 2026-12-01
 
 ### 新增 / Added
