@@ -15,3 +15,5 @@ docs	ui.documents	shell:Personal	0	none
 recent	ui.recent_files	shell:Recent	0	none
 recycle	ui.recycle_bin	shell:RecycleBinFolder	0	none
 r	ui.run_command	{%p}	0	raw
+AddRemoveProgram	ui.programs_and_features	control.exe appwiz.cpl	0	none
+SystemProperty	ui.system_properties	control.exe sysdm.cpl	0	none

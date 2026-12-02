@@ -5,6 +5,24 @@ use altrun_probe::{
     management::{self, Validation},
     parse_entries,
 };
+
+#[test]
+fn control_panel_presets_launch_through_control_exe() {
+    use altrun_probe::launch::{LaunchContext, resolve_entry};
+
+    let entries = parse_entries(include_str!("../assets/shortcuts.tsv")).unwrap();
+    for (alias, parameters) in [
+        ("AddRemoveProgram", "appwiz.cpl"),
+        ("SystemProperty", "sysdm.cpl"),
+    ] {
+        let entry = entries.iter().find(|entry| entry.alias == alias).unwrap();
+        assert!(altrun_probe::localization::is_key(&entry.name));
+        let (request, _, _) = resolve_entry(entry, None, &LaunchContext::default()).unwrap();
+        assert_eq!(request.file, "control.exe");
+        assert_eq!(request.parameters, parameters);
+    }
+}
+
 #[test]
 fn upgrade_restores_disabled_commands_but_keeps_notes_out_of_search() {
     use altrun_probe::library::{self, EntryKind};

@@ -6,6 +6,11 @@
 
 ## [未发布 / Unreleased]
 
+### 新增 / Added
+
+- 新建启动项清单时，预置 Windows 的「程序和功能」和「系统属性」入口。\
+  New launch item lists include shortcuts to Windows Programs and Features and System Properties.
+
 ### 修复 / Fixed
 
 - 修复用 `appwiz.cpl` 等命令打开控制面板项目时启动失败的问题。\
