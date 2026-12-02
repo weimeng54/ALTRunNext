@@ -100,7 +100,9 @@ fn execute_request_with(
         info.fMask = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
         // lpVerb must outlive ShellExecuteExW, just like file and parameters.
         let verb = launch_verb(&request.file, run_as_admin).map(wide);
-        info.lpVerb = verb.as_ref().map_or(std::ptr::null(), |value| value.as_ptr());
+        info.lpVerb = verb
+            .as_ref()
+            .map_or(std::ptr::null(), |value| value.as_ptr());
         info.lpFile = file.as_ptr();
         info.lpParameters = parameters.as_ptr();
         info.lpDirectory = directory.as_ptr();
