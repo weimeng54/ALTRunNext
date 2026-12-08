@@ -327,7 +327,10 @@ fn clicking_a_result_keeps_the_search_input_ready_for_typing() {
                     "请选择可执行程序。要以管理员身份打开文档，请先指定打开程序。",
                 )
             } else {
-                ("__altrun_missing_run_test__.exe", "无法启动，请检查命令或文件路径。")
+                (
+                    "__altrun_missing_run_test__.exe",
+                    "无法启动，请检查命令或文件路径。",
+                )
             };
             SendMessageW(parameter, WM_SETTEXT, 0, wide(target).as_ptr() as isize);
             PostMessageW(parameter, WM_KEYDOWN, 13, 0);
@@ -528,7 +531,8 @@ fn clicking_a_result_keeps_the_search_input_ready_for_typing() {
 
 fn press_administrator_shortcut(launcher: HWND, search: HWND) {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-        INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VK_CONTROL, VK_RETURN,
+        INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VK_CONTROL,
+        VK_RETURN,
     };
     unsafe {
         let mut gui = GUITHREADINFO {
