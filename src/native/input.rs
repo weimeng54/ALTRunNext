@@ -158,7 +158,7 @@ pub(super) unsafe extern "system" fn edit_proc(
                 return 0;
             }
             VK_RETURN => {
-                launch_selected();
+                launch_from_enter(hwnd, control && !alt, l);
                 return 0;
             }
             VK_ESCAPE => {
@@ -177,7 +177,7 @@ pub(super) unsafe extern "system" fn edit_proc(
             _ => {}
         }
     }
-    if msg == WM_CHAR && !composing && !matches!(w, 3 | 4 | 12 | 13 | 27 | 9 | 59 | 39) {
+    if msg == WM_CHAR && !composing && !matches!(w, 3 | 4 | 9 | 10 | 12 | 13 | 27 | 39 | 59) {
         let control = unsafe { GetKeyState(VK_CONTROL as i32) } < 0;
         if control && (0x30..=0x39).contains(&w) {
             return 0;
@@ -201,7 +201,7 @@ pub(super) unsafe extern "system" fn edit_proc(
     if msg == WM_CHAR && matches!(w, 59 | 39) && !composing {
         return 0;
     }
-    if msg == WM_CHAR && matches!(w as u16, VK_RETURN | VK_ESCAPE | VK_TAB) && !composing {
+    if msg == WM_CHAR && matches!(w as u16, 0x0a | VK_RETURN | VK_ESCAPE | VK_TAB) && !composing {
         return 0;
     }
     let old = STATE.with(|c| c.borrow().as_ref().unwrap().old_edit);
@@ -221,6 +221,17 @@ pub(super) unsafe extern "system" fn edit_proc(
         update_search_ime(msg == WM_SETFOCUS);
     }
     result
+}
+
+pub(super) fn launch_from_enter(control: HWND, administrator: bool, key_flags: LPARAM) {
+    if key_flags & (1 << 30) != 0 {
+        return;
+    }
+    if administrator {
+        unsafe { SendMessageW(GetParent(control), WM_COMMAND, ID_RUN_AS_ADMIN, 0) };
+    } else {
+        launch_selected();
+    }
 }
 
 pub(super) fn request_delete(control: HWND, key_flags: LPARAM) {

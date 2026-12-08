@@ -345,6 +345,7 @@
     "ui.result_size": "結果の文字サイズ",
     "ui.results_and_launch": "結果と起動",
     "ui.run_as_administrator": "管理者として実行",
+    "ui.run_as_administrator_ctrl_enter": "管理者として実行\tCtrl+Enter",
     "ui.run_at_sign_in": "サインイン時に起動",
     "ui.run_command": "実行",
     "ui.sage_gray": "セージグレー",

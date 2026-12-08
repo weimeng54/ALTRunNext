@@ -108,6 +108,33 @@ fn check_popup(owner: HWND, pid: u32, button: usize, capture: &str, theme: &str)
     }
 }
 
+fn check_administrator_menu(launcher: HWND, pid: u32, theme: &str, scale: &str) {
+    let search = child(launcher, 1001);
+    let original = text(search);
+    for (query, disabled) in [("", false), ("no-matching-synthetic-shortcut", true)] {
+        set(search, query);
+        unsafe {
+            assert_ne!(
+                PostMessageW(launcher, WM_CONTEXTMENU, search as usize, -1),
+                0
+            );
+            let mut popup = null_mut();
+            wait(|| {
+                popup = window("#32768", pid);
+                !popup.is_null() && IsWindowVisible(popup) != 0
+            });
+            let menu = SendMessageW(popup, MN_GETHMENU, 0, 0) as HMENU;
+            assert_eq!(GetMenuItemID(menu, 0), 18015);
+            let state = GetMenuState(menu, 0, MF_BYPOSITION);
+            assert_eq!(state & (MF_DISABLED | MF_GRAYED) != 0, disabled);
+            native_snapshot::save(popup, &format!("menu-admin-{theme}-{scale}-{disabled}"));
+            PostMessageW(launcher, WM_CANCELMODE, 0, 0);
+            wait(|| IsWindowVisible(popup) == 0);
+        }
+    }
+    set(search, &original);
+}
+
 fn file_name_field(picker: HWND) -> HWND {
     unsafe extern "system" fn find(hwnd: HWND, context: LPARAM) -> i32 {
         let mut name = [0; 32];
@@ -775,6 +802,7 @@ fn windows_031_management_and_import_previews() {
         let (mut running, launcher) = start(&data, theme, scale);
         let pid = running.0.id();
         check_launcher(launcher, theme, scale);
+        check_administrator_menu(launcher, pid, theme, scale);
         if theme == "light" && scale == "100" {
             check_direct_delete(launcher, pid, &data);
             command(launcher, 18002);

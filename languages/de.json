@@ -345,6 +345,7 @@
     "ui.result_size": "Schriftgröße der Ergebnisse",
     "ui.results_and_launch": "Ergebnisse und Start",
     "ui.run_as_administrator": "Als Administrator ausführen",
+    "ui.run_as_administrator_ctrl_enter": "Als Administrator ausführen\tCtrl+Enter",
     "ui.run_at_sign_in": "Bei Anmeldung starten",
     "ui.run_command": "Ausführen",
     "ui.sage_gray": "Salbeigrau",

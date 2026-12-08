@@ -6,6 +6,11 @@
 
 ## [未发布 / Unreleased]
 
+### 新增 / Added
+
+- 在启动面板按 `Ctrl+Enter` 可仅为本次请求以管理员身份运行，右键菜单显示该快捷键。\
+  Press `Ctrl+Enter` in the launcher to run the selected item as administrator for that launch. The context menu shows the shortcut.
+
 ## [1.0.1] - 2026-12-02
 
 ### 新增 / Added

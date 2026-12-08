@@ -275,7 +275,16 @@ fn clicking_a_result_keeps_the_search_input_ready_for_typing() {
             SendMessageW(edit, WM_SETTEXT, 0, wide("r").as_ptr() as isize);
             let original_count = SendMessageW(list, LB_GETCOUNT, 0, 0);
             let original_row = SendMessageW(list, LB_GETCURSEL, 0, 0);
-            SendMessageW(edit, WM_KEYDOWN, 13, 0);
+            let administrator = matches!(scale, "100" | "125");
+            match scale {
+                "100" => press_administrator_shortcut(hwnd, edit),
+                "125" => {
+                    SendMessageW(hwnd, WM_COMMAND, 18015, 0);
+                }
+                _ => {
+                    SendMessageW(edit, WM_KEYDOWN, 13, 0);
+                }
+            }
             let prompt_deadline = Instant::now() + Duration::from_secs(8);
             let prompt = loop {
                 let prompt = FindWindowW(
@@ -312,12 +321,15 @@ fn clicking_a_result_keeps_the_search_input_ready_for_typing() {
             assert_ne!(GetGUIThreadInfo(tid, &mut info), 0);
             assert_eq!(info.hwndFocus, parameter);
             assert_ne!(IsWindowVisible(prompt), 0);
-            SendMessageW(
-                parameter,
-                WM_SETTEXT,
-                0,
-                wide("__altrun_missing_run_test__.exe").as_ptr() as isize,
-            );
+            let (target, expected_error) = if administrator {
+                (
+                    "test-only.txt",
+                    "请选择可执行程序。要以管理员身份打开文档，请先指定打开程序。",
+                )
+            } else {
+                ("__altrun_missing_run_test__.exe", "无法启动，请检查命令或文件路径。")
+            };
+            SendMessageW(parameter, WM_SETTEXT, 0, wide(target).as_ptr() as isize);
             PostMessageW(parameter, WM_KEYDOWN, 13, 0);
             let failure_deadline = Instant::now() + Duration::from_secs(8);
             while SendMessageW(output, WM_GETTEXTLENGTH, 0, 0) == 0 {
@@ -328,7 +340,7 @@ fn clicking_a_result_keeps_the_search_input_ready_for_typing() {
             let length = SendMessageW(output, WM_GETTEXT, 256, error.as_mut_ptr() as isize);
             assert_eq!(
                 String::from_utf16_lossy(&error[..length as usize]),
-                "无法启动，请检查命令或文件路径。"
+                expected_error
             );
             let mut value = [0_u16; 64];
             let length = SendMessageW(
@@ -337,10 +349,7 @@ fn clicking_a_result_keeps_the_search_input_ready_for_typing() {
                 value.len(),
                 value.as_mut_ptr() as isize,
             );
-            assert_eq!(
-                String::from_utf16_lossy(&value[..length as usize]),
-                "__altrun_missing_run_test__.exe"
-            );
+            assert_eq!(String::from_utf16_lossy(&value[..length as usize]), target);
             native_snapshot::save(prompt, &format!("parameter-{scale}"));
             PostMessageW(parameter, WM_KEYDOWN, 27, 0);
             let cancel_deadline = Instant::now() + Duration::from_secs(5);
@@ -514,5 +523,45 @@ fn clicking_a_result_keeps_the_search_input_ready_for_typing() {
                 expected_settings
             );
         }
+    }
+}
+
+fn press_administrator_shortcut(launcher: HWND, search: HWND) {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VK_CONTROL, VK_RETURN,
+    };
+    unsafe {
+        let mut gui = GUITHREADINFO {
+            cbSize: std::mem::size_of::<GUITHREADINFO>() as u32,
+            ..Default::default()
+        };
+        let thread = GetWindowThreadProcessId(launcher, std::ptr::null_mut());
+        assert_ne!(GetGUIThreadInfo(thread, &mut gui), 0);
+        assert_eq!(gui.hwndFocus, search);
+        assert_eq!(GetForegroundWindow(), launcher);
+        let keys = [
+            (VK_CONTROL, 0),
+            (VK_RETURN, 0),
+            (VK_RETURN, KEYEVENTF_KEYUP),
+            (VK_CONTROL, KEYEVENTF_KEYUP),
+        ];
+        let input = keys.map(|(key, flags)| INPUT {
+            r#type: INPUT_KEYBOARD,
+            Anonymous: INPUT_0 {
+                ki: KEYBDINPUT {
+                    wVk: key,
+                    dwFlags: flags,
+                    ..Default::default()
+                },
+            },
+        });
+        assert_eq!(
+            SendInput(
+                input.len() as u32,
+                input.as_ptr(),
+                std::mem::size_of::<INPUT>() as i32
+            ),
+            input.len() as u32
+        );
     }
 }

@@ -345,6 +345,7 @@
     "ui.result_size": "Result size",
     "ui.results_and_launch": "Results and launch",
     "ui.run_as_administrator": "Run as administrator",
+    "ui.run_as_administrator_ctrl_enter": "Run as administrator\tCtrl+Enter",
     "ui.run_at_sign_in": "Run at sign-in",
     "ui.run_command": "Run",
     "ui.sage_gray": "Sage gray",

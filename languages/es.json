@@ -345,6 +345,7 @@
     "ui.result_size": "Tamaño de resultados",
     "ui.results_and_launch": "Resultados e inicio",
     "ui.run_as_administrator": "Ejecutar como administrador",
+    "ui.run_as_administrator_ctrl_enter": "Ejecutar como administrador\tCtrl+Enter",
     "ui.run_at_sign_in": "Iniciar sesión con Windows",
     "ui.run_command": "Ejecutar",
     "ui.sage_gray": "Gris salvia",

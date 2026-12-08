@@ -4,6 +4,20 @@
 use altrun_probe::localization::{Catalog, Language};
 use std::{fs, path::PathBuf};
 
+#[test]
+fn administrator_menu_keeps_the_switch_label_and_adds_the_shortcut_column() {
+    let catalog = Catalog::load(&PathBuf::from("languages"));
+    for locale in ["en", "zh-Hans", "zh-Hant", "de", "es", "fr", "ja", "ko"] {
+        let language = catalog.resolve(locale, []);
+        let label = language.text("ui.run_as_administrator");
+        assert_eq!(
+            language.text("ui.run_as_administrator_ctrl_enter"),
+            format!("{label}\tCtrl+Enter"),
+            "{locale}"
+        );
+    }
+}
+
 fn fixture(name: &str) -> PathBuf {
     let path = PathBuf::from("target").join(format!("languages-{name}-{}", std::process::id()));
     fs::create_dir_all(&path).unwrap();

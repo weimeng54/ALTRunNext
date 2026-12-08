@@ -345,6 +345,7 @@
     "ui.result_size": "결과 글자 크기",
     "ui.results_and_launch": "결과 및 실행",
     "ui.run_as_administrator": "관리자 권한으로 실행",
+    "ui.run_as_administrator_ctrl_enter": "관리자 권한으로 실행\tCtrl+Enter",
     "ui.run_at_sign_in": "로그인 시 실행",
     "ui.run_command": "실행",
     "ui.sage_gray": "회녹색",

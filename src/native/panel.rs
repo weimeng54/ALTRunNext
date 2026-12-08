@@ -759,6 +759,16 @@ pub(super) unsafe extern "system" fn list_proc(
         super::input::request_delete(hwnd, l);
         return 0;
     }
+    if msg == WM_KEYDOWN
+        && w as u16 == VK_RETURN
+        && unsafe { GetKeyState(VK_CONTROL as i32) < 0 && GetKeyState(VK_MENU as i32) >= 0 }
+    {
+        super::input::launch_from_enter(hwnd, true, l);
+        return 0;
+    }
+    if msg == WM_CHAR && w == 0x0a {
+        return 0;
+    }
     if msg == WM_MBUTTONUP {
         launch_selected();
         return 0;

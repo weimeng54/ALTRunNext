@@ -345,6 +345,7 @@
     "ui.result_size": "结果字号",
     "ui.results_and_launch": "结果与执行",
     "ui.run_as_administrator": "以管理员身份运行",
+    "ui.run_as_administrator_ctrl_enter": "以管理员身份运行\tCtrl+Enter",
     "ui.run_at_sign_in": "开机启动",
     "ui.run_command": "运行",
     "ui.sage_gray": "青灰",

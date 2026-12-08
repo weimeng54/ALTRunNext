@@ -25,7 +25,7 @@ pub(super) fn show_menu(
             ]
         } else {
             &[
-                (ID_RUN_AS_ADMIN, "ui.run_as_administrator"),
+                (ID_RUN_AS_ADMIN, "ui.run_as_administrator_ctrl_enter"),
                 (0, ""),
                 (ID_COPY, "ui.copy_command_ctrl_c"),
                 (ID_EDIT_COMMAND, "ui.edit_command_f2"),

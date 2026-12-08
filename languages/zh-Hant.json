@@ -345,6 +345,7 @@
     "ui.result_size": "結果字型大小",
     "ui.results_and_launch": "結果與執行",
     "ui.run_as_administrator": "以系統管理員身分執行",
+    "ui.run_as_administrator_ctrl_enter": "以系統管理員身分執行\tCtrl+Enter",
     "ui.run_at_sign_in": "登入時啟動",
     "ui.run_command": "執行",
     "ui.sage_gray": "青灰",
