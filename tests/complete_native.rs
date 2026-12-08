@@ -172,17 +172,25 @@ fn click_tab_and_wait_for_pixels(hwnd: HWND, page: usize, field: &str, screensho
         );
         let footer = [2311, 2312, 2314].map(|id| GetDlgItem(hwnd, id));
         let marker = 0x00fe01f7;
+        // Start in mouse mode so the click only measures page-navigation paint.
+        SendMessageW(
+            hwnd,
+            WM_CHANGEUISTATE,
+            (UIS_SET | (UISF_HIDEFOCUS << 16)) as usize,
+            0,
+        );
+        RedrawWindow(
+            hwnd,
+            null_mut(),
+            null_mut(),
+            RDW_UPDATENOW | RDW_ALLCHILDREN,
+        );
         for button in footer {
-            RedrawWindow(
-                button,
-                null_mut(),
-                null_mut(),
-                RDW_INVALIDATE | RDW_UPDATENOW,
-            );
             let dc = GetWindowDC(button);
             assert_eq!(SetPixel(dc, 12, 10, marker), marker);
             ReleaseDC(button, dc);
         }
+        GdiFlush();
         let point = ((row.top + row.bottom) / 2) << 16 | 20;
         assert_ne!(PostMessageW(tabs, WM_LBUTTONDOWN, 1, point as isize), 0);
         assert_ne!(PostMessageW(tabs, WM_LBUTTONUP, 0, point as isize), 0);
