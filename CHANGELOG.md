@@ -6,6 +6,8 @@
 
 ## [未发布 / Unreleased]
 
+## [1.0.2] - 2026-12-09
+
 ### 新增 / Added
 
 - 在启动面板按 `Ctrl+Enter` 可仅为本次请求以管理员身份运行，右键菜单显示该快捷键。\
@@ -270,7 +272,8 @@
 - 首次启动跟随 Windows 显示语言。内置英文和简体中文，便携包附带日语、韩语、法语、德语和西班牙语，并支持外置语言包。\
   The app follows the Windows display language on first launch. English and Simplified Chinese are built in. The portable ZIP includes Japanese, Korean, French, German, and Spanish, and the app supports external language packs.
 
-[未发布 / Unreleased]: https://github.com/weimeng54/ALTRunNext/compare/v1.0.1...main
+[未发布 / Unreleased]: https://github.com/weimeng54/ALTRunNext/compare/v1.0.2...main
+[1.0.2]: https://github.com/weimeng54/ALTRunNext/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/weimeng54/ALTRunNext/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/weimeng54/ALTRunNext/compare/v0.5.0...v1.0.0
 [0.5.0]: https://github.com/weimeng54/ALTRunNext/compare/v0.4.7...v0.5.0
