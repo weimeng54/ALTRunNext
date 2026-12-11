@@ -6,10 +6,12 @@
 
 ## [未发布 / Unreleased]
 
-### 修复 / Fixed
+## [1.0.3] - 2026-12-11
 
-- 添加与现有快捷项同名的启动项时，可以确认覆盖并保留使用记录。通过「发送到」重复添加完全相同的启动项时，会自动跳过。\
-  Adding a launch item with an existing alias now offers to overwrite it while keeping its usage history. Send To silently skips identical launch items.
+### 变更 / Changed
+
+- 添加与现有快捷项同名的启动项时，可以对照当前目标和新目标，确认覆盖后保留使用记录。通过资源管理器「发送到」重复添加完全相同的启动项时，直接跳过。\
+  When adding a launch item with an existing alias, compare the current and new targets and confirm the overwrite to keep its usage history. File Explorer's Send To skips identical launch items silently.
 
 ## [1.0.2] - 2026-12-09
 
