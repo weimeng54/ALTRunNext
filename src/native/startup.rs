@@ -365,7 +365,7 @@ pub(crate) fn run() -> Result<(), String> {
         }
         apply_appearance();
         if !intake.is_empty() {
-            crate::manager::enqueue(intake, None);
+            crate::manager::enqueue_paths(intake, crate::manager::PathIntake::SendTo);
             open_manager_window(false);
         }
         if args

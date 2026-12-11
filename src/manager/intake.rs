@@ -13,11 +13,11 @@ pub(super) fn apply_intake(hwnd: HWND) {
         return;
     }
     loop {
-        let paths = INTAKE
+        let batches = INTAKE
             .lock()
             .map(|mut p| std::mem::take(&mut *p))
             .unwrap_or_default();
-        if paths.is_empty() {
+        if batches.is_empty() {
             break;
         }
         let settings_path = EDITOR.with(|c| {
@@ -45,7 +45,9 @@ pub(super) fn apply_intake(hwnd: HWND) {
                 );
             }
         }
-        add_paths(hwnd, paths);
+        for (source, paths) in batches {
+            add_paths_from(hwnd, paths, source);
+        }
     }
     let action = ACTION.lock().ok().and_then(|mut p| p.take());
     if let Some((id, action)) = action {
@@ -228,15 +230,69 @@ fn save_additions(hwnd: HWND, additions: &[Entry]) -> Result<(), (usize, String)
     Ok(())
 }
 
+fn unsaved_sent_rows(additions: &[Entry]) -> Result<Vec<usize>, String> {
+    let path = EDITOR.with(|c| c.borrow().as_ref().unwrap().file.path.clone());
+    let stored = Snapshot::open(&path)?;
+    let keys: HashSet<_> = additions
+        .iter()
+        .map(|entry| entry.alias.trim().to_lowercase())
+        .collect();
+    let matching = matching_entries(&stored.entries, &keys);
+    Ok(additions
+        .iter()
+        .enumerate()
+        .filter_map(|(row, incoming)| {
+            let key = incoming.alias.trim().to_lowercase();
+            let identical = matching.get(&key).is_some_and(|entries| {
+                entries.iter().any(|existing| {
+                    existing.name.trim() == incoming.name.trim()
+                        && existing.command == incoming.command
+                        && existing.param_type == incoming.param_type
+                        && existing.working_directory == incoming.working_directory
+                        && existing.open_target == incoming.open_target
+                        && existing.run_as_admin == incoming.run_as_admin
+                })
+            });
+            (!identical).then_some(row)
+        })
+        .collect())
+}
+
+fn save_sent_additions(hwnd: HWND, additions: &[Entry]) -> Result<(), (usize, String)> {
+    let rows = unsaved_sent_rows(additions).map_err(|error| (0, error))?;
+    if rows.is_empty() {
+        return Ok(());
+    }
+    if rows.len() == additions.len() {
+        return save_additions(hwnd, additions);
+    }
+    let filtered: Vec<_> = rows.iter().map(|&row| additions[row].clone()).collect();
+    save_additions(hwnd, &filtered).map_err(|(row, error)| (rows[row], error))
+}
+
 pub(super) fn add_paths(hwnd: HWND, paths: Vec<PathBuf>) {
+    add_paths_from(hwnd, paths, PathIntake::Direct);
+}
+
+fn add_paths_from(hwnd: HWND, paths: Vec<PathBuf>, source: PathIntake) {
     let entries = paths
         .iter()
         .map(|path| altrun_probe::management::from_path(path))
         .collect::<Result<Vec<_>, _>>();
     let launch_enabled = EDITOR.with(|c| c.borrow().as_ref().unwrap().launch_enabled);
     match entries {
-        Ok(entries) => {
-            crate::shortcut_intake::open(hwnd, entries, launch_enabled, None, save_additions)
+        Ok(mut entries) => {
+            let save = if source == PathIntake::SendTo {
+                if let Ok(rows) = unsaved_sent_rows(&entries)
+                    && rows.len() < entries.len()
+                {
+                    entries = rows.into_iter().map(|row| entries[row].clone()).collect();
+                }
+                save_sent_additions
+            } else {
+                save_additions
+            };
+            crate::shortcut_intake::open(hwnd, entries, launch_enabled, None, save);
         }
         Err(error) => status(&error, true),
     }

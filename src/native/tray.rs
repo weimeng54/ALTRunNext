@@ -77,7 +77,7 @@ pub(super) fn edit_selected_command() {
             .map(|&index| s.entries[index].id.clone())
     });
     if let Some(id) = id {
-        crate::manager::enqueue(Vec::new(), Some((id, VK_F2)));
+        crate::manager::enqueue_action(id, VK_F2);
         open_manager();
     }
 }

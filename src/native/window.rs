@@ -59,7 +59,7 @@ pub(super) unsafe extern "system" fn window_proc(
         WM_COPYDATA => match crate::instance::decode(l) {
             Ok(paths) => {
                 if !paths.is_empty() {
-                    crate::manager::enqueue(paths, None);
+                    crate::manager::enqueue_paths(paths, crate::manager::PathIntake::SendTo);
                     if !execution::defer_intake() {
                         open_manager_window(false);
                     }
@@ -74,7 +74,7 @@ pub(super) unsafe extern "system" fn window_proc(
         },
         WM_DROPFILES => {
             let paths = crate::windows::file_picker::drop_paths(w as _);
-            crate::manager::enqueue(paths, None);
+            crate::manager::enqueue_paths(paths, crate::manager::PathIntake::Direct);
             if !execution::defer_intake() {
                 open_manager_window(false);
             }

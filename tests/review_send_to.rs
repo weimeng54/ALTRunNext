@@ -272,6 +272,36 @@ fn send_to_add_dialog_confirms_overwrite_before_saving_a_batch() {
     assert_eq!(saved[3].id, after[3].id);
     assert_eq!(saved[3].command, replacement.to_str().unwrap());
 
+    let unchanged = std::fs::read(&data).unwrap();
+    let new_file = root.join("Not Yet Saved.txt");
+    std::fs::write(&new_file, "fixture").unwrap();
+    send_to(&exe, &data, &[&document]);
+    send_to(&exe, &data, &[&document, &new_file]);
+    wait(|| {
+        dialog = window("ALTRun.Native.AddShortcut", pid);
+        !dialog.is_null() && unsafe { IsWindowVisible(dialog) != 0 }
+    });
+    unsafe {
+        assert_eq!(text(GetDlgItem(dialog, 3103)), new_file.to_str().unwrap());
+        assert!(GetDlgItem(dialog, 3104).is_null());
+        command(dialog, 2);
+        wait(|| IsWindow(dialog) == 0);
+    }
+    assert_eq!(std::fs::read(&data).unwrap(), unchanged);
+
+    send_to(&exe, &data, &[&replacement]);
+    wait(|| {
+        dialog = window("ALTRun.Native.AddShortcut", pid);
+        !dialog.is_null() && unsafe { IsWindowVisible(dialog) != 0 }
+    });
+    unsafe {
+        set(GetDlgItem(dialog, 3101), " PAIR ");
+        assert_ne!(PostMessageW(dialog, WM_COMMAND, 1, 0), 0);
+        wait(|| IsWindow(dialog) == 0);
+        assert!(window("ALTRun.Native.Confirmation", pid).is_null());
+    }
+    assert_eq!(std::fs::read(&data).unwrap(), unchanged);
+
     send_to(&exe, &data, &[&file]);
     wait(|| {
         dialog = window("ALTRun.Native.AddShortcut", pid);

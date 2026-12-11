@@ -72,7 +72,7 @@ pub(super) fn launch_selected_with(run_as_admin: bool) {
     }
     let Some(mut entry) = entry else {
         if !run_as_admin && enabled && !query.trim().is_empty() {
-            crate::manager::enqueue(Vec::new(), Some((query, VK_INSERT)));
+            crate::manager::enqueue_action(query, VK_INSERT);
             open_manager();
         }
         return;

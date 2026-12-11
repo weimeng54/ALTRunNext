@@ -264,17 +264,35 @@ pub fn open(
     });
 }
 
-static INTAKE: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PathIntake {
+    SendTo,
+    Direct,
+}
+
+static INTAKE: std::sync::Mutex<Vec<(PathIntake, Vec<PathBuf>)>> = std::sync::Mutex::new(Vec::new());
 static ACTION: std::sync::Mutex<Option<(String, u16)>> = std::sync::Mutex::new(None);
-pub fn enqueue(paths: Vec<PathBuf>, action: Option<(String, u16)>) {
+pub(crate) fn enqueue_paths(paths: Vec<PathBuf>, source: PathIntake) {
+    if paths.is_empty() {
+        return;
+    }
     if let Ok(mut list) = INTAKE.lock() {
-        list.extend(paths);
+        if let Some((previous, pending)) = list.last_mut()
+            && *previous == source
+        {
+            pending.extend(paths);
+        } else {
+            list.push((source, paths));
+        }
     }
-    let show = action.is_some();
-    if show && let Ok(mut pending) = ACTION.lock() {
-        *pending = action;
+    notify(false);
+}
+
+pub(crate) fn enqueue_action(id: String, action: u16) {
+    if let Ok(mut pending) = ACTION.lock() {
+        *pending = Some((id, action));
     }
-    notify(show);
+    notify(true);
 }
 
 // Build transient native cascading menus from the current list, never cached state.

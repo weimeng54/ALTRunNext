@@ -121,7 +121,7 @@ pub(super) unsafe extern "system" fn edit_proc(
             }
             VK_INSERT => {
                 let query = STATE.with(|c| c.borrow().as_ref().unwrap().current_query.clone());
-                crate::manager::enqueue(Vec::new(), Some((query, VK_INSERT)));
+                crate::manager::enqueue_action(query, VK_INSERT);
                 open_manager();
                 return 0;
             }

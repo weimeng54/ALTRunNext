@@ -8,8 +8,8 @@
 
 ### 修复 / Fixed
 
-- 添加与现有快捷项同名的启动项时，可以确认覆盖。原条目的使用记录会保留。\
-  Adding a launch item with an existing alias now offers to overwrite it while keeping its usage history.
+- 添加与现有快捷项同名的启动项时，可以确认覆盖并保留使用记录。通过「发送到」重复添加完全相同的启动项时，会自动跳过。\
+  Adding a launch item with an existing alias now offers to overwrite it while keeping its usage history. Send To silently skips identical launch items.
 
 ## [1.0.2] - 2026-12-09
 

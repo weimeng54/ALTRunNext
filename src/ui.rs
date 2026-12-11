@@ -30,7 +30,8 @@ pub(crate) use painting::{
     launcher_title, line_text, paint_with_children, panel_caption, rounded, row_focus, window_text,
 };
 pub(crate) use scrollbars::{
-    style_list_scrollbar, style_report_scrollbars, style_rounded_text_scrollbar, style_text_scrollbar,
+    style_list_scrollbar, style_report_scrollbars, style_rounded_text_scrollbar,
+    style_text_scrollbar,
 };
 
 use std::ptr::null_mut;
