@@ -2,9 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 
 use super::*;
-use crate::ui::dialogs::input::{
-    Report, ReportCell, confirm_with_cancel_default, select_report_row,
-};
+use crate::ui::dialogs::input::{Report, ReportCell, confirm_comparison, select_report_row};
 use std::{
     collections::{HashMap, HashSet},
     rc::Rc,
@@ -94,7 +92,7 @@ fn confirm_replacement<'a>(
     incoming: &Entry,
     matches: &'a [Entry],
 ) -> Option<&'a Entry> {
-    let title = "ui.add_shortcut";
+    let title = "ui.overwrite_shortcut";
     let previous = if let [only] = matches {
         only
     } else {
@@ -120,17 +118,14 @@ fn confirm_replacement<'a>(
         matches.get(row)?
     };
     let alias = incoming.alias.clone();
-    let current = previous.command.clone();
-    let new = incoming.command.clone();
-    confirm_with_cancel_default(
+    confirm_comparison(
         hwnd,
         title,
-        move || {
-            crate::localization::message(
-                "ui.confirm_overwrite_shortcut",
-                &[("alias", &alias), ("current", &current), ("new", &new)],
-            )
-        },
+        move || crate::localization::message("ui.confirm_overwrite_shortcut", &[("alias", &alias)]),
+        [
+            ("ui.current_target", &previous.command),
+            ("ui.new_target", &incoming.command),
+        ],
         "ui.overwrite",
     )
     .then_some(previous)

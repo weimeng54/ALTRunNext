@@ -13,6 +13,7 @@ use windows_sys::Win32::{
     UI::{Controls::*, Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
 };
 
+mod comparison;
 mod parameter;
 pub(crate) use parameter::Options as ParameterOptions;
 
@@ -30,6 +31,7 @@ struct Input {
     report: Option<Report>,
     select_row: bool,
     custom_caption: bool,
+    footer_top: Option<i32>,
     parameter: Option<parameter::Prompt>,
     launched: bool,
 }
@@ -73,6 +75,7 @@ struct Options<'a> {
     notice: bool,
     cancel_default: bool,
     select_row: bool,
+    comparison: Option<comparison::Rows<'a>>,
 }
 
 unsafe extern "system" fn edit_procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
@@ -148,6 +151,18 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
                     },
                     theme::divider(),
                 );
+                if let Some(top) = state.footer_top {
+                    ui::fill(dc, &RECT { top, ..client }, theme::chrome());
+                    ui::fill(
+                        dc,
+                        &RECT {
+                            top,
+                            bottom: top + 1,
+                            ..client
+                        },
+                        theme::divider(),
+                    );
+                }
                 ui::panel_caption(dc, state.dpi, state.caption, &state.title);
                 EndPaint(hwnd, &paint);
                 return 0;
@@ -162,7 +177,7 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
                 let control = l as HWND;
                 let read_only_edit = GetDlgCtrlID(control) == 10
                     && GetWindowLongW(control, GWL_STYLE) as u32 & ES_READONLY as u32 != 0;
-                let color = if msg != WM_CTLCOLORSTATIC || read_only_edit {
+                let background = if msg != WM_CTLCOLORSTATIC || read_only_edit {
                     theme::paper()
                 } else {
                     theme::dialog_surface()
@@ -171,7 +186,12 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
                     .parameter
                     .as_ref()
                     .is_some_and(|prompt| control == prompt.error);
-                SetTextColor(w as HDC, if error { theme::error() } else { theme::text() });
+                let (ink, color) = comparison::text_background(GetDlgCtrlID(control) as usize)
+                    .unwrap_or((
+                        if error { theme::error() } else { theme::text() },
+                        background,
+                    ));
+                SetTextColor(w as HDC, ink);
                 SetBkColor(w as HDC, color);
                 SetDCBrushColor(w as HDC, color);
                 return GetStockObject(DC_BRUSH) as isize;
@@ -184,7 +204,12 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
                 } else if item.CtlID == 4 && state.custom_caption {
                     ui::caption_close(item, state.dpi);
                 } else {
-                    ui::button_on(item, item.CtlID == 1, theme::dialog_surface(), state.dpi);
+                    let backdrop = if state.footer_top.is_some() {
+                        theme::chrome()
+                    } else {
+                        theme::dialog_surface()
+                    };
+                    ui::button_on(item, item.CtlID == 1, backdrop, state.dpi);
                 }
                 return 1;
             }
@@ -353,25 +378,6 @@ pub fn confirm_details(
     message: impl Fn() -> String + 'static,
     action: Option<&str>,
 ) -> bool {
-    confirm_message(owner, title, message, action, false)
-}
-
-pub(crate) fn confirm_with_cancel_default(
-    owner: HWND,
-    title: &str,
-    message: impl Fn() -> String + 'static,
-    action: &str,
-) -> bool {
-    confirm_message(owner, title, message, Some(action), true)
-}
-
-fn confirm_message(
-    owner: HWND,
-    title: &str,
-    message: impl Fn() -> String + 'static,
-    action: Option<&str>,
-    cancel_default: bool,
-) -> bool {
     let text = message();
     open(
         owner,
@@ -381,7 +387,30 @@ fn confirm_message(
         Options {
             action,
             message_text: Some(Box::new(message)),
-            cancel_default,
+            ..Options::default()
+        },
+    )
+    .is_some()
+}
+
+pub(crate) fn confirm_comparison(
+    owner: HWND,
+    title: &str,
+    message: impl Fn() -> String + 'static,
+    rows: [(&str, &str); 2],
+    action: &str,
+) -> bool {
+    let text = message();
+    open(
+        owner,
+        title,
+        Some(&text),
+        None,
+        Options {
+            action: Some(action),
+            message_text: Some(Box::new(message)),
+            cancel_default: true,
+            comparison: Some(rows),
             ..Options::default()
         },
     )
@@ -504,8 +533,9 @@ fn open(
             notice,
             cancel_default,
             select_row,
+            comparison,
         } = options;
-        let custom_caption = preview.is_some() || notice;
+        let custom_caption = preview.is_some() || notice || comparison.is_some();
         let title_key = title;
         let title = if message.is_some() {
             crate::localization::tr(title)
@@ -539,6 +569,7 @@ fn open(
             report,
             select_row,
             custom_caption,
+            footer_top: None,
             parameter: parameter.map(parameter::Prompt::new),
             launched: false,
         }));
@@ -570,16 +601,19 @@ fn open(
             ui::language::caption(hwnd, title_key);
         }
         let localized_message = message.map(crate::localization::tr);
-        let long = if notice {
-            localized_message
-                .as_deref()
-                .is_some_and(|text| text.chars().count() > 72 || text.contains('\n'))
-        } else {
-            message.is_some_and(|text| text.chars().count() > 84 || text.contains('\n'))
-        };
+        let long = comparison.is_none()
+            && if notice {
+                localized_message
+                    .as_deref()
+                    .is_some_and(|text| text.chars().count() > 72 || text.contains('\n'))
+            } else {
+                message.is_some_and(|text| text.chars().count() > 84 || text.contains('\n'))
+            };
         let report = (*state).report.as_ref();
         let has_rows = report.is_some_and(|r| !r.rows.is_empty());
-        let width = if report.is_some() || action.is_some() {
+        let width = if comparison.is_some() {
+            comparison::WIDTH
+        } else if report.is_some() || action.is_some() {
             600
         } else {
             420
@@ -605,7 +639,23 @@ fn open(
         } else {
             0
         };
-        let (height, content_height, action_y) = if preview.is_some() {
+        let footer_top = if comparison.is_some() {
+            Some(comparison::FOOTER_TOP)
+        } else {
+            select_row.then_some(note_top + note_height)
+        };
+        let (height, content_height, action_y) = if let Some(top) = footer_top {
+            let content_height = if comparison.is_some() {
+                comparison::SUMMARY_HEIGHT
+            } else {
+                summary_height
+            };
+            (
+                top + comparison::FOOTER_HEIGHT,
+                content_height,
+                top + (comparison::FOOTER_HEIGHT - comparison::BUTTON_HEIGHT) / 2,
+            )
+        } else if preview.is_some() {
             let action_y = note_top + note_height;
             (action_y + 48, summary_height, action_y)
         } else if has_rows {
@@ -627,6 +677,7 @@ fn open(
         (*state).dpi = dpi;
         let font = make_font(15, 400, "Microsoft YaHei UI", dpi);
         let y = |coordinate| scaled(start_y + coordinate, dpi);
+        (*state).footer_top = footer_top.map(y);
         if custom_caption {
             (*state).caption = make_font(14, 600, "Microsoft YaHei UI", dpi);
             let close = CreateWindowExW(
@@ -661,6 +712,11 @@ fn open(
             .map_or_else(|| localized_message.unwrap_or_default(), |r| (r.summary)())
             .replace("\r\n", "\n")
             .replace('\n', "\r\n");
+        let margin = if comparison.is_some() {
+            comparison::MARGIN
+        } else {
+            16
+        };
         let content = CreateWindowExW(
             0,
             wide(if message.is_some() && !long {
@@ -671,9 +727,9 @@ fn open(
             .as_ptr(),
             wide(&content_text).as_ptr(),
             WS_CHILD | WS_VISIBLE | content_style,
-            scaled(16, dpi),
+            scaled(margin, dpi),
             y(16),
-            scaled(width - 32, dpi),
+            scaled(width - 2 * margin, dpi),
             scaled(content_height, dpi),
             hwnd,
             10usize as HMENU,
@@ -710,6 +766,13 @@ fn open(
             ui::language::caption(content, key);
         }
         SendMessageW(content, WM_SETFONT, font as usize, 0);
+        let path_font = if let Some(rows) = comparison {
+            let path_font = make_font(13, 400, "Consolas", dpi);
+            comparison::controls(hwnd, rows, dpi, font, path_font);
+            path_font
+        } else {
+            null_mut()
+        };
         if message.is_none() {
             ui::style_edit_with_colours(content, dpi, || (theme::dialog_surface(), theme::paper()));
         } else if long {
@@ -843,7 +906,13 @@ fn open(
             }
         }
         let mut focus = content;
-        let actions: &[(&str, usize, i32, i32)] = if notice {
+        let actions: &[(&str, usize, i32, i32)] = if footer_top.is_some() {
+            let confirm = width - comparison::MARGIN - 126;
+            &[
+                ("ui.cancel", 2, confirm - 114, 104),
+                (action.unwrap_or("ui.ok"), 1, confirm, 126),
+            ]
+        } else if notice {
             &[("ui.ok", 1, width - 100, 84)]
         } else if action == Some("ui.close") {
             &[("ui.close", 1, 500, 84)]
@@ -868,7 +937,14 @@ fn open(
                 scaled(x, dpi),
                 y(action_y),
                 scaled(width, dpi),
-                scaled(28, dpi),
+                scaled(
+                    if footer_top.is_some() {
+                        comparison::BUTTON_HEIGHT
+                    } else {
+                        28
+                    },
+                    dpi,
+                ),
                 hwnd,
                 id as HMENU,
                 instance,
@@ -942,6 +1018,9 @@ fn open(
         }
         modal_owner.restore(!(*state).launched);
         DeleteObject(font);
+        if !path_font.is_null() {
+            DeleteObject(path_font);
+        }
         if !(*state).caption.is_null() {
             DeleteObject((*state).caption);
         }

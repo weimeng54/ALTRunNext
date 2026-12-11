@@ -234,9 +234,8 @@ fn send_to_add_dialog_confirms_overwrite_before_saving_a_batch() {
         command(choice, 1);
         wait(|| IsWindow(choice) == 0);
         let details = confirmation(pid);
-        let message = text(GetDlgItem(details, 10));
-        assert!(message.contains("second.exe"));
-        assert!(message.contains(replacement.to_str().unwrap()));
+        assert_eq!(text(GetDlgItem(details, 21)), "second.exe");
+        assert_eq!(text(GetDlgItem(details, 23)), replacement.to_str().unwrap());
         native_snapshot::save(details, "send-to-overwrite-dark");
         command(details, 1);
         wait(|| IsWindow(dialog) == 0);
@@ -265,7 +264,7 @@ fn send_to_add_dialog_confirms_overwrite_before_saving_a_batch() {
         assert_eq!(text(GetDlgItem(dialog, 3101)), "notes");
         assert_eq!(Snapshot::open(&data).unwrap().entries, changed);
         let retry = overwrite_prompt(dialog, pid);
-        assert!(text(GetDlgItem(retry, 10)).contains(document.to_str().unwrap()));
+        assert_eq!(text(GetDlgItem(retry, 21)), document.to_str().unwrap());
         command(retry, 1);
         wait(|| IsWindow(dialog) == 0);
     }
@@ -371,8 +370,23 @@ fn check_overwrite_layout(exe: &std::ffi::OsStr, root: &std::path::Path, file: &
                 let prompt = overwrite_prompt(dialog, pid);
                 let body = GetDlgItem(prompt, 10);
                 let cancel = GetDlgItem(prompt, 2);
-                assert!(text(body).contains(&current));
-                assert!(text(body).contains(file.to_str().unwrap()));
+                assert_eq!(text(prompt), "覆盖启动项");
+                assert_eq!(
+                    GetWindowLongW(prompt, GWL_STYLE) as u32 & WS_CAPTION,
+                    WS_BORDER
+                );
+                assert_eq!(text(GetDlgItem(prompt, 4)), "关闭");
+                assert!(text(body).contains("已有"));
+                assert_eq!(text(GetDlgItem(prompt, 20)), "当前目标");
+                assert_eq!(text(GetDlgItem(prompt, 22)), "新目标");
+                for (id, expected) in [(21, current.as_str()), (23, file.to_str().unwrap())] {
+                    let value = GetDlgItem(prompt, id);
+                    assert_eq!(text(value), expected);
+                    assert_ne!(
+                        GetWindowLongW(value, GWL_STYLE) as u32 & ES_READONLY as u32,
+                        0
+                    );
+                }
                 let thread = GetWindowThreadProcessId(prompt, std::ptr::null_mut());
                 let mut gui = GUITHREADINFO {
                     cbSize: std::mem::size_of::<GUITHREADINFO>() as u32,
