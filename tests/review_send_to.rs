@@ -8,7 +8,7 @@ use altrun_probe::library::{OpenTarget, Snapshot};
 use review_native_support::*;
 use std::process::Command;
 use windows_sys::Win32::{
-    Foundation::POINT,
+    Foundation::{HWND, POINT},
     Graphics::Gdi::*,
     UI::{
         Controls::LVM_GETITEMCOUNT,
@@ -56,8 +56,20 @@ fn send_to(exe: &std::ffi::OsStr, data: &std::path::Path, paths: &[&std::path::P
     assert!(process.0.wait().unwrap().success());
 }
 
+fn overwrite_prompt(intake: HWND, pid: u32) -> HWND {
+    let mut prompt = std::ptr::null_mut();
+    unsafe {
+        assert_ne!(PostMessageW(intake, WM_COMMAND, 1, 0), 0);
+        wait(|| {
+            prompt = window("ALTRun.Native.Confirmation", pid);
+            !prompt.is_null() && IsWindowVisible(prompt) != 0
+        });
+    }
+    prompt
+}
+
 #[test]
-fn send_to_add_dialog_saves_a_batch_without_overwriting_an_existing_alias() {
+fn send_to_add_dialog_confirms_overwrite_before_saving_a_batch() {
     let root = std::env::current_dir()
         .unwrap()
         .join("target")
@@ -98,9 +110,14 @@ fn send_to_add_dialog_saves_a_batch_without_overwriting_an_existing_alias() {
         assert_eq!(text(GetDlgItem(dialog, 3107)), "测试打开");
         assert_eq!(text(GetDlgItem(dialog, 3103)), file.to_str().unwrap());
         assert_eq!(SendMessageW(GetDlgItem(dialog, 3104), LB_GETCOUNT, 0, 0), 2);
-        command(dialog, 1);
+        let prompt = overwrite_prompt(dialog, process.0.id());
+        assert_eq!(text(GetDlgItem(prompt, 1)), "覆盖");
+        assert!(text(GetDlgItem(prompt, 10)).contains("已有"));
         assert_eq!(std::fs::read_to_string(&data).unwrap(), original);
-        assert!(text(GetDlgItem(dialog, 3108)).contains("已存在"));
+        PostMessageW(prompt, WM_KEYDOWN, VK_RETURN as usize, 0);
+        wait(|| IsWindow(prompt) == 0 && IsWindowEnabled(dialog) != 0);
+        assert_eq!(std::fs::read_to_string(&data).unwrap(), original);
+        assert_eq!(text(GetDlgItem(dialog, 3101)), "已有");
         set(GetDlgItem(dialog, 3101), "notes");
         assert_ne!(PostMessageW(dialog, WM_KEYDOWN, VK_RETURN as usize, 0), 0);
         wait(|| IsWindow(dialog) == 0);
