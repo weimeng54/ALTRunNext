@@ -21,6 +21,8 @@ mod overlay;
 
 pub(super) use combo::style_combo_scrollbar;
 
+const ROUNDED_TEXT_SCROLLBAR: usize = 3;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Axis {
     Vertical,
@@ -149,21 +151,30 @@ impl Target {
 }
 
 pub(crate) fn style_list_scrollbar(control: HWND, id: usize, dpi: i32) {
-    style_scrollbar(control, id, Target::List, dpi);
+    style_scrollbar(control, id, Target::List, dpi, false);
 }
 
 pub(crate) fn style_text_scrollbar(control: HWND, id: usize, dpi: i32) {
-    style_scrollbar(control, id, Target::Text, dpi);
+    style_scrollbar(control, id, Target::Text, dpi, false);
+}
+
+pub(crate) fn style_rounded_text_scrollbar(control: HWND, id: usize, dpi: i32) {
+    style_scrollbar(control, id, Target::Text, dpi, true);
 }
 
 pub(crate) fn style_report_scrollbars(control: HWND, vertical: usize, horizontal: usize, dpi: i32) {
-    style_scrollbar(control, vertical, Target::ReportRows, dpi);
-    style_scrollbar(control, horizontal, Target::ReportColumns, dpi);
+    style_scrollbar(control, vertical, Target::ReportRows, dpi, false);
+    style_scrollbar(control, horizontal, Target::ReportColumns, dpi, false);
 }
 
-fn style_scrollbar(control: HWND, id: usize, target: Target, dpi: i32) {
+fn style_scrollbar(control: HWND, id: usize, target: Target, dpi: i32, rounded_control: bool) {
     let style = dpi as usize * 4 + target as usize;
     let horizontal = target.axis() == Axis::Horizontal;
+    let subclass = if rounded_control {
+        ROUNDED_TEXT_SCROLLBAR
+    } else {
+        1 + usize::from(horizontal)
+    };
     unsafe {
         let scrollbar = CreateWindowExW(
             0,
@@ -186,7 +197,7 @@ fn style_scrollbar(control: HWND, id: usize, target: Target, dpi: i32) {
             || SetWindowSubclass(
                 control,
                 Some(scroll_control_proc),
-                1 + usize::from(horizontal),
+                subclass,
                 scrollbar as usize,
             ) == 0
         {
@@ -236,12 +247,12 @@ unsafe extern "system" fn scroll_control_proc(
         } else {
             Axis::Vertical
         };
-        update_scrollbar(hwnd, scrollbar, axis);
+        update_scrollbar(hwnd, scrollbar, axis, subclass == ROUNDED_TEXT_SCROLLBAR);
     }
     result
 }
 
-fn update_scrollbar(control: HWND, scrollbar: HWND, axis: Axis) {
+fn update_scrollbar(control: HWND, scrollbar: HWND, axis: Axis, rounded_control: bool) {
     unsafe {
         let visible = GetWindowLongW(scrollbar, GWL_STYLE) as u32 & WS_VISIBLE != 0;
         let bar = scrollbar_info(control, axis)
@@ -260,6 +271,13 @@ fn update_scrollbar(control: HWND, scrollbar: HWND, axis: Axis) {
         {
             // Cover the native size box. The horizontal thumb ends before it.
             track.right = track.right.max(vertical.rcScrollBar.right);
+        }
+        if rounded_control {
+            let mut frame = RECT::default();
+            if GetWindowRect(control, &mut frame) != 0 {
+                // Keep the edit's one-pixel themed outline visible beside the overlay.
+                track.right = track.right.min(frame.right - 1).max(track.left + 1);
+            }
         }
         if !visible || EqualRect(&bounds, &track) == 0 {
             let mut origin = POINT {

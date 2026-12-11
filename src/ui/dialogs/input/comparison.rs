@@ -63,6 +63,6 @@ pub(super) fn controls(hwnd: HWND, rows: Rows<'_>, dpi: i32, label_font: HFONT, 
             SendMessageW(value, WM_SETFONT, path_font as usize, 0);
         }
         ui::style_edit_with_colours(value, dpi, || (theme::dialog_surface(), theme::paper()));
-        ui::style_text_scrollbar(value, 24 + row, dpi);
+        ui::style_rounded_text_scrollbar(value, 24 + row, dpi);
     }
 }
