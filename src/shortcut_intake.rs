@@ -44,6 +44,7 @@ struct Dialog {
     entries: Vec<Entry>,
     selected: usize,
     updating: bool,
+    saving: bool,
     dpi: i32,
     layout: Layout,
     caption: HFONT,
@@ -215,7 +216,9 @@ unsafe extern "system" fn procedure(hwnd: HWND, message: u32, w: WPARAM, l: LPAR
                 return 0;
             }
             WM_CLOSE => {
-                DestroyWindow(hwnd);
+                if !(*state).saving {
+                    DestroyWindow(hwnd);
+                }
                 return 0;
             }
             WM_NCHITTEST => {
@@ -302,7 +305,7 @@ unsafe extern "system" fn procedure(hwnd: HWND, message: u32, w: WPARAM, l: LPAR
             WM_COMMAND => {
                 let id = w & 65535;
                 let notification = (w >> 16) & 65535;
-                if (*state).updating {
+                if (*state).updating || (*state).saving {
                     return 0;
                 }
                 match id {
@@ -389,7 +392,10 @@ unsafe extern "system" fn procedure(hwnd: HWND, message: u32, w: WPARAM, l: LPAR
                                 return 0;
                             }
                         }
-                        match ((*state).save)(hwnd, &entries) {
+                        (*state).saving = true;
+                        let result = ((*state).save)(hwnd, &entries);
+                        (*state).saving = false;
+                        match result {
                             Ok(()) => {
                                 DestroyWindow(hwnd);
                             }
@@ -453,6 +459,7 @@ pub fn open(
             entries,
             selected: 0,
             updating: true,
+            saving: false,
             dpi: 96,
             layout,
             caption: null_mut(),
@@ -679,7 +686,7 @@ pub fn open(
                 }
                 if msg.wParam as u16 == VK_ESCAPE {
                     SendMessageW(hwnd, WM_COMMAND, CANCEL, 0);
-                } else {
+                } else if msg.lParam & (1 << 30) == 0 {
                     ui::dialogs::accept_key(hwnd, SAVE, &[PROGRAM, DEFAULT, TEST, CANCEL, CLOSE]);
                 }
                 continue;

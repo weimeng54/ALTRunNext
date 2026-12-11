@@ -56,16 +56,20 @@ fn send_to(exe: &std::ffi::OsStr, data: &std::path::Path, paths: &[&std::path::P
     assert!(process.0.wait().unwrap().success());
 }
 
-fn overwrite_prompt(intake: HWND, pid: u32) -> HWND {
+fn confirmation(pid: u32) -> HWND {
     let mut prompt = std::ptr::null_mut();
     unsafe {
-        assert_ne!(PostMessageW(intake, WM_COMMAND, 1, 0), 0);
         wait(|| {
             prompt = window("ALTRun.Native.Confirmation", pid);
             !prompt.is_null() && IsWindowVisible(prompt) != 0
         });
     }
     prompt
+}
+
+fn overwrite_prompt(intake: HWND, pid: u32) -> HWND {
+    unsafe { assert_ne!(PostMessageW(intake, WM_COMMAND, 1, 0), 0) };
+    confirmation(pid)
 }
 
 #[test]
@@ -76,7 +80,11 @@ fn send_to_add_dialog_confirms_overwrite_before_saving_a_batch() {
         .join("send-to-ui");
     std::fs::create_dir_all(&root).unwrap();
     let data = root.join("shortcuts.tsv");
-    let original = "已有\tExisting\tnotepad.exe\t0\n";
+    let original = concat!(
+        "已有\tExisting\tnotepad.exe\t0\n",
+        "pair\tFirst\tfirst.exe\t11\n",
+        "PAIR\tSecond\tsecond.exe\t23\n"
+    );
     std::fs::write(&data, original).unwrap();
     let settings = data.with_extension("settings.ini");
     std::fs::write(&settings, "[GUI]\nLang=zh-Hans\nTheme=light\n").unwrap();
@@ -109,7 +117,15 @@ fn send_to_add_dialog_confirms_overwrite_before_saving_a_batch() {
     unsafe {
         assert_eq!(text(GetDlgItem(dialog, 3107)), "测试打开");
         assert_eq!(text(GetDlgItem(dialog, 3103)), file.to_str().unwrap());
-        assert_eq!(SendMessageW(GetDlgItem(dialog, 3104), LB_GETCOUNT, 0, 0), 2);
+        let rows = GetDlgItem(dialog, 3104);
+        assert_eq!(SendMessageW(rows, LB_GETCOUNT, 0, 0), 2);
+        select_row(dialog, rows, 1);
+        set(GetDlgItem(dialog, 3101), "已有");
+        command(dialog, 1);
+        assert!(text(GetDlgItem(dialog, 3108)).contains("本次添加"));
+        assert_eq!(std::fs::read_to_string(&data).unwrap(), original);
+        set(GetDlgItem(dialog, 3101), "资料 文件夹");
+        select_row(dialog, rows, 0);
         let prompt = overwrite_prompt(dialog, process.0.id());
         assert_eq!(text(GetDlgItem(prompt, 1)), "覆盖");
         assert!(text(GetDlgItem(prompt, 10)).contains("已有"));
@@ -123,12 +139,12 @@ fn send_to_add_dialog_confirms_overwrite_before_saving_a_batch() {
         wait(|| IsWindow(dialog) == 0);
     }
     let entries = Snapshot::open(&data).unwrap().entries;
-    assert_eq!(entries.len(), 3);
-    assert_eq!(entries[1].alias, "notes");
-    assert_eq!(entries[1].command, file.to_str().unwrap());
-    assert_eq!(entries[1].open_target, Some(OpenTarget::Document(None)));
-    assert_eq!(entries[2].command, folder.to_str().unwrap());
-    assert_eq!(entries[2].open_target, Some(OpenTarget::Path));
+    assert_eq!(entries.len(), 5);
+    assert_eq!(entries[3].alias, "notes");
+    assert_eq!(entries[3].command, file.to_str().unwrap());
+    assert_eq!(entries[3].open_target, Some(OpenTarget::Document(None)));
+    assert_eq!(entries[4].command, folder.to_str().unwrap());
+    assert_eq!(entries[4].open_target, Some(OpenTarget::Path));
 
     let executable = root.join("Actual Program.exe");
     std::fs::copy(altrun_probe::safe_notepad_path().unwrap(), &executable).unwrap();
@@ -188,13 +204,74 @@ fn send_to_add_dialog_confirms_overwrite_before_saving_a_batch() {
     wait(|| unsafe { IsWindow(dialog) == 0 });
     let entries = Snapshot::open(&data).unwrap().entries;
     let (request, _, _) =
-        altrun_probe::launch::resolve_entry(&entries[3], None, &Default::default()).unwrap();
+        altrun_probe::launch::resolve_entry(&entries[5], None, &Default::default()).unwrap();
     assert_eq!(request.file, executable.to_str().unwrap());
     assert_eq!(request.parameters, "--name \"two words\" %p");
-    assert!(entries[3].run_as_admin);
-    assert!(!entries[4].run_as_admin);
-    assert_eq!(entries[4].command, document.to_str().unwrap());
+    assert!(entries[5].run_as_admin);
+    assert!(!entries[6].run_as_admin);
+    assert_eq!(entries[6].command, document.to_str().unwrap());
     let pid = process.0.id();
+    let replacement = root.join("New Target.txt");
+    std::fs::write(&replacement, "fixture").unwrap();
+    send_to(&exe, &data, &[&replacement]);
+    wait(|| {
+        dialog = window("ALTRun.Native.AddShortcut", pid);
+        !dialog.is_null() && unsafe { IsWindowVisible(dialog) != 0 }
+    });
+    unsafe {
+        set(GetDlgItem(dialog, 3101), " pair ");
+        let choice = overwrite_prompt(dialog, pid);
+        let rows = GetDlgItem(choice, 11);
+        assert_eq!(SendMessageW(rows, LB_GETCOUNT, 0, 0), 2);
+        assert_eq!(IsWindowEnabled(GetDlgItem(choice, 1)), 0);
+        SendMessageW(rows, LB_SETCURSEL, 1, 0);
+        SendMessageW(
+            choice,
+            WM_COMMAND,
+            11 | ((LBN_SELCHANGE as usize) << 16),
+            rows as isize,
+        );
+        command(choice, 1);
+        wait(|| IsWindow(choice) == 0);
+        let details = confirmation(pid);
+        let message = text(GetDlgItem(details, 10));
+        assert!(message.contains("second.exe"));
+        assert!(message.contains(replacement.to_str().unwrap()));
+        native_snapshot::save(details, "send-to-overwrite-dark");
+        command(details, 1);
+        wait(|| IsWindow(dialog) == 0);
+    }
+    let after = Snapshot::open(&data).unwrap().entries;
+    assert_eq!(after.len(), entries.len());
+    assert_eq!(after[1], entries[1]);
+    assert_eq!(after[2].id, entries[2].id);
+    assert_eq!(after[2].frequency, 23);
+    assert_eq!(after[2].command, replacement.to_str().unwrap());
+
+    send_to(&exe, &data, &[&replacement]);
+    wait(|| {
+        dialog = window("ALTRun.Native.AddShortcut", pid);
+        !dialog.is_null() && unsafe { IsWindowVisible(dialog) != 0 }
+    });
+    unsafe {
+        set(GetDlgItem(dialog, 3101), "notes");
+        let details = overwrite_prompt(dialog, pid);
+        let mut external = Snapshot::open(&data).unwrap();
+        let mut changed = external.entries.clone();
+        changed[3].command = document.to_str().unwrap().to_owned();
+        external.save(&changed).unwrap();
+        command(details, 1);
+        wait(|| text(GetDlgItem(dialog, 3108)).contains("已变更"));
+        assert_eq!(text(GetDlgItem(dialog, 3101)), "notes");
+        assert_eq!(Snapshot::open(&data).unwrap().entries, changed);
+        let retry = overwrite_prompt(dialog, pid);
+        assert!(text(GetDlgItem(retry, 10)).contains(document.to_str().unwrap()));
+        command(retry, 1);
+        wait(|| IsWindow(dialog) == 0);
+    }
+    let saved = Snapshot::open(&data).unwrap().entries;
+    assert_eq!(saved[3].id, after[3].id);
+    assert_eq!(saved[3].command, replacement.to_str().unwrap());
     let manager = window("ALTRun.Native.ShortcutManager", pid);
     let launcher = window("ALTRun.Native.PerformanceProbe", pid);
     assert!(!manager.is_null());
@@ -214,12 +291,24 @@ fn send_to_add_dialog_confirms_overwrite_before_saving_a_batch() {
         wait(|| SendMessageW(GetDlgItem(launcher, 1002), LB_GETCOUNT, 0, 0) == 0);
         assert_eq!(IsWindowVisible(manager), 0);
         assert!(file.is_file());
-        assert_eq!(Snapshot::open(&data).unwrap().entries.len(), 4);
+        assert_eq!(Snapshot::open(&data).unwrap().entries.len(), 6);
         command(launcher, 18003);
         wait(|| IsWindowVisible(manager) != 0);
         assert_eq!(
             SendMessageW(GetDlgItem(manager, 2101), LVM_GETITEMCOUNT, 0, 0),
-            4
+            6
+        );
+    }
+}
+
+fn select_row(dialog: HWND, rows: HWND, row: usize) {
+    unsafe {
+        SendMessageW(rows, LB_SETCURSEL, row, 0);
+        SendMessageW(
+            dialog,
+            WM_COMMAND,
+            3104 | ((LBN_SELCHANGE as usize) << 16),
+            rows as isize,
         );
     }
 }

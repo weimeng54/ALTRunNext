@@ -23,14 +23,21 @@ struct Input {
     caption: HFONT,
     title: String,
     done: bool,
-    value: Option<String>,
+    answer: Option<Answer>,
     edit: HWND,
     old_edit: isize,
     composing: bool,
     report: Option<Report>,
+    select_row: bool,
     custom_caption: bool,
     parameter: Option<parameter::Prompt>,
     launched: bool,
+}
+
+enum Answer {
+    Confirmed,
+    Text(String),
+    Row(usize),
 }
 
 #[derive(Clone)]
@@ -64,6 +71,8 @@ struct Options<'a> {
     preview: Option<PreviewLabels<'a>>,
     parameter: Option<ParameterOptions>,
     notice: bool,
+    cancel_default: bool,
+    select_row: bool,
 }
 
 unsafe extern "system" fn edit_procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
@@ -182,11 +191,30 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
             _ => {}
         }
     }
+    if !state.is_null() && msg == WM_COMMAND && w & 65535 == 11 {
+        unsafe {
+            if (*state).select_row && w >> 16 == LBN_SELCHANGE as usize {
+                let row = SendMessageW(GetDlgItem(hwnd, 11), LB_GETCURSEL, 0, 0);
+                EnableWindow(GetDlgItem(hwnd, 1), i32::from(row >= 0));
+                return 0;
+            }
+        }
+    }
     if !state.is_null()
         && ((msg == WM_COMMAND && matches!(w & 65535, 1 | 2 | 4)) || msg == WM_CLOSE)
     {
         if msg == WM_COMMAND && w & 65535 == 1 {
             unsafe {
+                if (*state).select_row {
+                    let row = SendMessageW(GetDlgItem(hwnd, 11), LB_GETCURSEL, 0, 0);
+                    let Ok(row) = usize::try_from(row) else {
+                        return 0;
+                    };
+                    (*state).answer = Some(Answer::Row(row));
+                    (*state).done = true;
+                    close(hwnd, state);
+                    return 0;
+                }
                 let edit = (*state).edit;
                 let value = if edit.is_null() {
                     String::new()
@@ -210,7 +238,11 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
                         return 0;
                     }
                 }
-                (*state).value = Some(value);
+                (*state).answer = Some(if edit.is_null() {
+                    Answer::Confirmed
+                } else {
+                    Answer::Text(value)
+                });
             }
         }
         unsafe {
@@ -239,7 +271,7 @@ pub(crate) fn ask_parameter(
     title: &str,
     parameter: ParameterOptions,
 ) -> Option<String> {
-    open(
+    match open(
         owner,
         title,
         None,
@@ -248,7 +280,10 @@ pub(crate) fn ask_parameter(
             parameter: Some(parameter),
             ..Options::default()
         },
-    )
+    ) {
+        Some(Answer::Text(value)) => Some(value),
+        _ => None,
+    }
 }
 
 pub(crate) fn activate_parameter(hwnd: HWND) {
@@ -273,7 +308,7 @@ pub(crate) fn finish_parameter(hwnd: HWND, result: Result<(), String>) {
         };
         match result {
             Ok(()) => {
-                (*state).value = Some(value);
+                (*state).answer = Some(Answer::Text(value));
                 (*state).launched = true;
                 (*state).done = true;
                 close(hwnd, state);
@@ -318,6 +353,25 @@ pub fn confirm_details(
     message: impl Fn() -> String + 'static,
     action: Option<&str>,
 ) -> bool {
+    confirm_message(owner, title, message, action, false)
+}
+
+pub(crate) fn confirm_with_cancel_default(
+    owner: HWND,
+    title: &str,
+    message: impl Fn() -> String + 'static,
+    action: &str,
+) -> bool {
+    confirm_message(owner, title, message, Some(action), true)
+}
+
+fn confirm_message(
+    owner: HWND,
+    title: &str,
+    message: impl Fn() -> String + 'static,
+    action: Option<&str>,
+    cancel_default: bool,
+) -> bool {
     let text = message();
     open(
         owner,
@@ -327,10 +381,38 @@ pub fn confirm_details(
         Options {
             action,
             message_text: Some(Box::new(message)),
+            cancel_default,
             ..Options::default()
         },
     )
     .is_some()
+}
+
+pub(crate) fn select_report_row(
+    owner: HWND,
+    title: &str,
+    report: Report,
+    columns: [&str; 2],
+) -> Option<usize> {
+    if report.rows.is_empty() {
+        return None;
+    }
+    match open(
+        owner,
+        title,
+        Some(""),
+        Some(report),
+        Options {
+            action: Some("ui.ok"),
+            preview: Some(PreviewLabels { columns, note: "" }),
+            cancel_default: true,
+            select_row: true,
+            ..Options::default()
+        },
+    ) {
+        Some(Answer::Row(row)) => Some(row),
+        _ => None,
+    }
 }
 
 pub fn confirm_preview(
@@ -412,7 +494,7 @@ fn open(
     message: Option<&str>,
     report: Option<Report>,
     options: Options<'_>,
-) -> Option<String> {
+) -> Option<Answer> {
     unsafe {
         let Options {
             message_text,
@@ -420,6 +502,8 @@ fn open(
             preview,
             parameter,
             notice,
+            cancel_default,
+            select_row,
         } = options;
         let custom_caption = preview.is_some() || notice;
         let title_key = title;
@@ -448,11 +532,12 @@ fn open(
             caption: null_mut(),
             title: title_key.to_owned(),
             done: false,
-            value: None,
+            answer: None,
             edit: null_mut(),
             old_edit: 0,
             composing: false,
             report,
+            select_row,
             custom_caption,
             parameter: parameter.map(parameter::Prompt::new),
             launched: false,
@@ -499,7 +584,9 @@ fn open(
         } else {
             420
         };
-        let summary_height = if report.is_some_and(|report| (report.summary)().contains('\n')) {
+        let summary_height = if select_row
+            || report.is_some_and(|report| (report.summary)().contains('\n'))
+        {
             62
         } else {
             34
@@ -683,7 +770,8 @@ fn open(
                 ui::language::caption(header, label);
                 SendMessageW(header, WM_SETFONT, font as usize, 0);
             }
-            let table_style = WS_TABSTOP | WS_VSCROLL;
+            let table_style =
+                WS_TABSTOP | WS_VSCROLL | if select_row { LBS_NOTIFY as u32 } else { 0 };
             let table = CreateWindowExW(
                 0,
                 wide("LISTBOX").as_ptr(),
@@ -789,7 +877,10 @@ fn open(
             );
             ui::language::caption(button, text);
             SendMessageW(button, WM_SETFONT, font as usize, 0);
-            if message.is_some() && id == 1 {
+            if select_row && id == 1 {
+                EnableWindow(button, 0);
+            }
+            if message.is_some() && id == if cancel_default { 2 } else { 1 } {
                 focus = button;
             }
         }
@@ -834,7 +925,9 @@ fn open(
                 }
                 if msg.wParam as u16 == VK_ESCAPE {
                     SendMessageW(hwnd, WM_COMMAND, 2, 0);
-                } else if (*state).parameter.is_none() || msg.lParam & (1 << 30) == 0 {
+                } else if (!cancel_default && (*state).parameter.is_none())
+                    || msg.lParam & (1 << 30) == 0
+                {
                     super::accept_key(hwnd, 1, &[2, 4]);
                 }
                 continue;
@@ -856,6 +949,6 @@ fn open(
         UnregisterClassW(class.as_ptr(), instance);
 
         let state = Box::from_raw(state);
-        state.value
+        state.answer
     }
 }

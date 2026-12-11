@@ -2,6 +2,13 @@
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 
 use super::*;
+use crate::ui::dialogs::input::{
+    Report, ReportCell, confirm_with_cancel_default, select_report_row,
+};
+use std::{
+    collections::{HashMap, HashSet},
+    rc::Rc,
+};
 
 pub(super) fn apply_intake(hwnd: HWND) {
     if crate::shortcut_intake::is_open() {
@@ -68,43 +75,153 @@ pub(super) fn apply_intake(hwnd: HWND) {
     }
 }
 
-fn apply_additions(additions: &[Entry]) -> Result<(), (usize, String)> {
-    commit::change(|entries, selected| {
-        *selected = entries.len();
-        entries.extend_from_slice(additions);
-        Ok(())
-    })
-    .map_err(|error| (0, error))?;
-    show_selected_in_list();
-    status("ui.shortcut_added", false);
-    Ok(())
-}
-
-fn save_intake(_: HWND, additions: &[Entry]) -> Result<(), (usize, String)> {
-    let mut aliases = EDITOR.with(|c| {
-        let editor = c.borrow();
-        editor
-            .as_ref()
-            .unwrap()
-            .file
-            .entries
-            .iter()
-            .filter(|e| e.kind == library::EntryKind::Command)
-            .map(|e| e.alias.trim().to_lowercase())
-            .collect::<std::collections::HashSet<_>>()
-    });
-    for (index, entry) in additions.iter().enumerate() {
-        if entry.alias.is_empty() {
-            return Err((index, "ui.enter_a_shortcut_keyword".into()));
-        }
-        if !aliases.insert(entry.alias.to_lowercase()) {
-            return Err((
-                index,
-                "ui.this_shortcut_keyword_is_taken_choose_another".into(),
-            ));
+fn matching_entries(entries: &[Entry], keys: &HashSet<String>) -> HashMap<String, Vec<Entry>> {
+    let mut matches = HashMap::<String, Vec<Entry>>::new();
+    for entry in entries
+        .iter()
+        .filter(|entry| entry.kind == library::EntryKind::Command)
+    {
+        let key = entry.alias.trim().to_lowercase();
+        if keys.contains(&key) {
+            matches.entry(key).or_default().push(entry.clone());
         }
     }
-    apply_additions(additions)
+    matches
+}
+
+fn confirm_replacement<'a>(
+    hwnd: HWND,
+    incoming: &Entry,
+    matches: &'a [Entry],
+) -> Option<&'a Entry> {
+    let title = "ui.add_shortcut";
+    let previous = if let [only] = matches {
+        only
+    } else {
+        let alias = incoming.alias.clone();
+        let report = Report {
+            summary: Rc::new(move || {
+                crate::localization::message("ui.choose_shortcut_to_overwrite", &[("alias", &alias)])
+            }),
+            rows: matches
+                .iter()
+                .map(|entry| {
+                    (
+                        ReportCell::Value(entry.name.clone()),
+                        ReportCell::Value(entry.command.clone()),
+                    )
+                })
+                .collect(),
+        };
+        let row = select_report_row(hwnd, title, report, ["ui.name", "ui.command_label"])?;
+        matches.get(row)?
+    };
+    let alias = incoming.alias.clone();
+    let current = previous.command.clone();
+    let new = incoming.command.clone();
+    confirm_with_cancel_default(
+        hwnd,
+        title,
+        move || {
+            crate::localization::message(
+                "ui.confirm_overwrite_shortcut",
+                &[("alias", &alias), ("current", &current), ("new", &new)],
+            )
+        },
+        "ui.overwrite",
+    )
+    .then_some(previous)
+}
+
+fn save_additions(hwnd: HWND, additions: &[Entry]) -> Result<(), (usize, String)> {
+    let keys: Vec<_> = additions
+        .iter()
+        .map(|entry| entry.alias.trim().to_lowercase())
+        .collect();
+    let mut key_set = HashSet::new();
+    for (row, key) in keys.iter().enumerate() {
+        if key.is_empty() {
+            return Err((row, "ui.enter_a_shortcut_keyword".into()));
+        }
+        if !key_set.insert(key.clone()) {
+            return Err((row, "ui.duplicate_alias_in_addition".into()));
+        }
+    }
+    library::serialize(additions).map_err(|error| (0, error))?;
+    let expected = EDITOR
+        .with(|c| matching_entries(&c.borrow().as_ref().unwrap().file.entries, &key_set));
+    let replacements = additions
+        .iter()
+        .zip(&keys)
+        .enumerate()
+        .map(|(row, (incoming, key))| {
+            expected
+                .get(key)
+                .map(|matches| confirm_replacement(hwnd, incoming, matches).ok_or((row, String::new())))
+                .transpose()
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+
+    let mut failed_row = 0;
+    let result = commit::change(|entries, selected| {
+        let actual = matching_entries(entries, &key_set);
+        if let Some(row) = keys.iter().position(|key| actual.get(key) != expected.get(key)) {
+            failed_row = row;
+            return Err("ui.overwrite_shortcut_changed".into());
+        }
+        for (row, (incoming, previous)) in additions.iter().zip(&replacements).enumerate() {
+            let mut entry = incoming.clone();
+            let index = if let Some(previous) = previous {
+                let index = index_of(entries, &previous.id).ok_or("ui.overwrite_shortcut_changed")?;
+                entry.id.clone_from(&previous.id);
+                entry.frequency = previous.frequency;
+                entries[index] = entry;
+                index
+            } else {
+                let index = entries.len();
+                entries.push(entry);
+                index
+            };
+            if row == 0 {
+                *selected = index;
+            }
+        }
+        Ok(())
+    });
+    match result {
+        Ok(true) => {}
+        Ok(false) => {
+            let path = EDITOR.with(|c| c.borrow().as_ref().unwrap().file.path.clone());
+            let latest = Snapshot::open(&path).map_err(|error| (0, error))?;
+            let actual = matching_entries(&latest.entries, &key_set);
+            if let Some(row) = keys.iter().position(|key| actual.get(key) != expected.get(key)) {
+                commit::reload();
+                return Err((row, "ui.overwrite_shortcut_changed".into()));
+            }
+            if let Some(Some(previous)) = replacements.first() {
+                EDITOR.with(|c| {
+                    let mut state = c.borrow_mut();
+                    let state = state.as_mut().unwrap();
+                    if let Some(index) = index_of(&state.file.entries, &previous.id) {
+                        state.selected = index;
+                    }
+                });
+            }
+        }
+        Err(error) if error == "ui.launch_items_changed_on_disk" => {
+            commit::reload();
+            return Err((failed_row, "ui.overwrite_shortcut_changed".into()));
+        }
+        Err(error) => return Err((failed_row, error)),
+    }
+    show_selected_in_list();
+    let status_key = if replacements.iter().any(Option::is_some) {
+        "ui.shortcuts_saved"
+    } else {
+        "ui.shortcut_added"
+    };
+    status(status_key, false);
+    Ok(())
 }
 
 pub(super) fn add_paths(hwnd: HWND, paths: Vec<PathBuf>) {
@@ -115,7 +232,7 @@ pub(super) fn add_paths(hwnd: HWND, paths: Vec<PathBuf>) {
     let launch_enabled = EDITOR.with(|c| c.borrow().as_ref().unwrap().launch_enabled);
     match entries {
         Ok(entries) => {
-            crate::shortcut_intake::open(hwnd, entries, launch_enabled, None, save_intake)
+            crate::shortcut_intake::open(hwnd, entries, launch_enabled, None, save_additions)
         }
         Err(error) => status(&error, true),
     }
@@ -143,14 +260,6 @@ pub(super) fn add_command(hwnd: HWND, alias: String) {
         vec![entry],
         launch_enabled,
         Some(super::actions::test_entry),
-        save_command,
+        save_additions,
     );
-}
-
-fn save_command(hwnd: HWND, additions: &[Entry]) -> Result<(), (usize, String)> {
-    if super::editor::confirm_alias(hwnd, &additions[0]) {
-        apply_additions(additions)
-    } else {
-        Err((0, String::new()))
-    }
 }

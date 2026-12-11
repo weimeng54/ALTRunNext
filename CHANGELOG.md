@@ -6,6 +6,11 @@
 
 ## [未发布 / Unreleased]
 
+### 修复 / Fixed
+
+- 添加与现有快捷项同名的启动项时，可以确认覆盖。原条目的使用记录会保留。\
+  Adding a launch item with an existing alias now offers to overwrite it while keeping its usage history.
+
 ## [1.0.2] - 2026-12-09
 
 ### 新增 / Added
