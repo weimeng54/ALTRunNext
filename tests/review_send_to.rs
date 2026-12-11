@@ -12,7 +12,7 @@ use windows_sys::Win32::{
     Graphics::Gdi::*,
     UI::{
         Controls::LVM_GETITEMCOUNT,
-        Input::KeyboardAndMouse::{VK_DELETE, VK_RETURN},
+        Input::KeyboardAndMouse::{IsWindowEnabled, VK_DELETE, VK_RETURN},
         WindowsAndMessaging::*,
     },
 };
