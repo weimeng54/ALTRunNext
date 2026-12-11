@@ -6,13 +6,13 @@ mod native_snapshot;
 mod review_native_support;
 use altrun_probe::library::{OpenTarget, Snapshot};
 use review_native_support::*;
-use std::process::Command;
+use std::{os::windows::fs::OpenOptionsExt, process::Command};
 use windows_sys::Win32::{
     Foundation::{HWND, POINT},
     Graphics::Gdi::*,
     UI::{
         Controls::LVM_GETITEMCOUNT,
-        Input::KeyboardAndMouse::{IsWindowEnabled, VK_DELETE, VK_RETURN},
+        Input::KeyboardAndMouse::{IsWindowEnabled, VK_DELETE, VK_ESCAPE, VK_RETURN},
         WindowsAndMessaging::*,
     },
 };
@@ -272,6 +272,28 @@ fn send_to_add_dialog_confirms_overwrite_before_saving_a_batch() {
     let saved = Snapshot::open(&data).unwrap().entries;
     assert_eq!(saved[3].id, after[3].id);
     assert_eq!(saved[3].command, replacement.to_str().unwrap());
+
+    send_to(&exe, &data, &[&file]);
+    wait(|| {
+        dialog = window("ALTRun.Native.AddShortcut", pid);
+        !dialog.is_null() && unsafe { IsWindowVisible(dialog) != 0 }
+    });
+    unsafe {
+        set(GetDlgItem(dialog, 3101), "notes");
+        let details = overwrite_prompt(dialog, pid);
+        let locked = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1) // Allow reads while preventing replacement of the saved file.
+            .open(&data)
+            .unwrap();
+        command(details, 1);
+        wait(|| !text(GetDlgItem(dialog, 3108)).is_empty());
+        assert_eq!(Snapshot::open(&data).unwrap().entries, saved);
+        assert_eq!(text(GetDlgItem(dialog, 3101)), "notes");
+        drop(locked);
+        PostMessageW(dialog, WM_KEYDOWN, VK_ESCAPE as usize, 0);
+        wait(|| IsWindow(dialog) == 0);
+    }
     let manager = window("ALTRun.Native.ShortcutManager", pid);
     let launcher = window("ALTRun.Native.PerformanceProbe", pid);
     assert!(!manager.is_null());
@@ -299,6 +321,8 @@ fn send_to_add_dialog_confirms_overwrite_before_saving_a_batch() {
             6
         );
     }
+    drop(process);
+    check_overwrite_layout(&exe, &root, &file);
 }
 
 fn select_row(dialog: HWND, rows: HWND, row: usize) {
@@ -310,5 +334,57 @@ fn select_row(dialog: HWND, rows: HWND, row: usize) {
             3104 | ((LBN_SELCHANGE as usize) << 16),
             rows as isize,
         );
+    }
+}
+
+fn check_overwrite_layout(exe: &std::ffi::OsStr, root: &std::path::Path, file: &std::path::Path) {
+    for theme in ["light", "dark"] {
+        for scale in ["100", "125", "150", "200"] {
+            let data = root.join(format!("overwrite-{theme}-{scale}.tsv"));
+            let current = format!(r"C:\{}old target.exe", "Synthetic directory\\".repeat(10));
+            let original = format!("已有\tExisting\t{current}\t0\n");
+            std::fs::write(&data, &original).unwrap();
+            std::fs::write(
+                data.with_extension("settings.ini"),
+                format!("[Config]\nLang=zh-Hans\nTheme={theme}\n"),
+            )
+            .unwrap();
+            let process = Running(
+                Command::new(exe)
+                    .args(["--show", "--safe-mode", "--ui-scale", scale, "--data"])
+                    .arg(&data)
+                    .spawn()
+                    .unwrap(),
+            );
+            let pid = process.0.id();
+            wait(|| {
+                let launcher = window("ALTRun.Native.PerformanceProbe", pid);
+                !launcher.is_null() && unsafe { IsWindowVisible(launcher) != 0 }
+            });
+            send_to(exe, &data, &[file]);
+            let mut dialog = std::ptr::null_mut();
+            unsafe {
+                wait(|| {
+                    dialog = window("ALTRun.Native.AddShortcut", pid);
+                    !dialog.is_null() && IsWindowVisible(dialog) != 0
+                });
+                let prompt = overwrite_prompt(dialog, pid);
+                let body = GetDlgItem(prompt, 10);
+                let cancel = GetDlgItem(prompt, 2);
+                assert!(text(body).contains(&current));
+                assert!(text(body).contains(file.to_str().unwrap()));
+                let thread = GetWindowThreadProcessId(prompt, std::ptr::null_mut());
+                let mut gui = GUITHREADINFO {
+                    cbSize: std::mem::size_of::<GUITHREADINFO>() as u32,
+                    ..Default::default()
+                };
+                wait(|| GetGUIThreadInfo(thread, &mut gui) != 0 && gui.hwndFocus == cancel);
+                native_snapshot::save(prompt, &format!("overwrite-{theme}-{scale}"));
+                PostMessageW(prompt, WM_KEYDOWN, VK_ESCAPE as usize, 0);
+                wait(|| IsWindow(prompt) == 0 && IsWindowEnabled(dialog) != 0);
+                assert_eq!(std::fs::read_to_string(&data).unwrap(), original);
+                command(dialog, 2);
+            }
+        }
     }
 }

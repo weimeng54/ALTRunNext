@@ -101,7 +101,10 @@ fn confirm_replacement<'a>(
         let alias = incoming.alias.clone();
         let report = Report {
             summary: Rc::new(move || {
-                crate::localization::message("ui.choose_shortcut_to_overwrite", &[("alias", &alias)])
+                crate::localization::message(
+                    "ui.choose_shortcut_to_overwrite",
+                    &[("alias", &alias)],
+                )
             }),
             rows: matches
                 .iter()
@@ -148,8 +151,8 @@ fn save_additions(hwnd: HWND, additions: &[Entry]) -> Result<(), (usize, String)
         }
     }
     library::serialize(additions).map_err(|error| (0, error))?;
-    let expected = EDITOR
-        .with(|c| matching_entries(&c.borrow().as_ref().unwrap().file.entries, &key_set));
+    let expected =
+        EDITOR.with(|c| matching_entries(&c.borrow().as_ref().unwrap().file.entries, &key_set));
     let replacements = additions
         .iter()
         .zip(&keys)
@@ -157,22 +160,29 @@ fn save_additions(hwnd: HWND, additions: &[Entry]) -> Result<(), (usize, String)
         .map(|(row, (incoming, key))| {
             expected
                 .get(key)
-                .map(|matches| confirm_replacement(hwnd, incoming, matches).ok_or((row, String::new())))
+                .map(|matches| {
+                    confirm_replacement(hwnd, incoming, matches).ok_or((row, String::new()))
+                })
                 .transpose()
         })
         .collect::<Result<Vec<_>, _>>()?;
 
+    let changed_row = |entries: &[Entry]| {
+        let actual = matching_entries(entries, &key_set);
+        keys.iter()
+            .position(|key| actual.get(key) != expected.get(key))
+    };
     let mut failed_row = 0;
     let result = commit::change(|entries, selected| {
-        let actual = matching_entries(entries, &key_set);
-        if let Some(row) = keys.iter().position(|key| actual.get(key) != expected.get(key)) {
+        if let Some(row) = changed_row(entries) {
             failed_row = row;
             return Err("ui.overwrite_shortcut_changed".into());
         }
         for (row, (incoming, previous)) in additions.iter().zip(&replacements).enumerate() {
             let mut entry = incoming.clone();
             let index = if let Some(previous) = previous {
-                let index = index_of(entries, &previous.id).ok_or("ui.overwrite_shortcut_changed")?;
+                let index =
+                    index_of(entries, &previous.id).ok_or("ui.overwrite_shortcut_changed")?;
                 entry.id.clone_from(&previous.id);
                 entry.frequency = previous.frequency;
                 entries[index] = entry;
@@ -193,8 +203,7 @@ fn save_additions(hwnd: HWND, additions: &[Entry]) -> Result<(), (usize, String)
         Ok(false) => {
             let path = EDITOR.with(|c| c.borrow().as_ref().unwrap().file.path.clone());
             let latest = Snapshot::open(&path).map_err(|error| (0, error))?;
-            let actual = matching_entries(&latest.entries, &key_set);
-            if let Some(row) = keys.iter().position(|key| actual.get(key) != expected.get(key)) {
+            if let Some(row) = changed_row(&latest.entries) {
                 commit::reload();
                 return Err((row, "ui.overwrite_shortcut_changed".into()));
             }

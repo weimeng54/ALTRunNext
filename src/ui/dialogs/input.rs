@@ -584,13 +584,12 @@ fn open(
         } else {
             420
         };
-        let summary_height = if select_row
-            || report.is_some_and(|report| (report.summary)().contains('\n'))
-        {
-            62
-        } else {
-            34
-        };
+        let summary_height =
+            if select_row || report.is_some_and(|report| (report.summary)().contains('\n')) {
+                62
+            } else {
+                34
+            };
         let table_top = 16 + summary_height + 30;
         let row_height = 32;
         let visible_rows = report.map_or(0, |r| r.rows.len().min(7) as i32);
