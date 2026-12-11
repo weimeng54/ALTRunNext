@@ -270,7 +270,8 @@ pub(crate) enum PathIntake {
     Direct,
 }
 
-static INTAKE: std::sync::Mutex<Vec<(PathIntake, Vec<PathBuf>)>> = std::sync::Mutex::new(Vec::new());
+static INTAKE: std::sync::Mutex<Vec<(PathIntake, Vec<PathBuf>)>> =
+    std::sync::Mutex::new(Vec::new());
 static ACTION: std::sync::Mutex<Option<(String, u16)>> = std::sync::Mutex::new(None);
 pub(crate) fn enqueue_paths(paths: Vec<PathBuf>, source: PathIntake) {
     if paths.is_empty() {
