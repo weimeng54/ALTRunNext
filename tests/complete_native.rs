@@ -242,8 +242,37 @@ fn launcher_wallpaper_reaches_controls_and_empty_rows() {
             set(edit, "no_results");
             wait(|| SendMessageW(list, LB_GETCOUNT, 0, 0) == 0);
             wait(list_surface);
+            if scale == "100" {
+                check_wallpaper_preview(hwnd, child.0.id(), theme);
+            }
         }
     }
+}
+
+fn check_wallpaper_preview(launcher: HWND, pid: u32, theme: &str) {
+    command(launcher, 18005);
+    let mut settings = null_mut();
+    wait(|| {
+        settings = window("ALTRun.Native.Settings", pid);
+        !settings.is_null() && unsafe { !GetDlgItem(settings, 2301).is_null() }
+    });
+    select_page(settings, 3);
+    let preview = unsafe { GetDlgItem(settings, 2305) };
+    wait(|| {
+        let window = bounds(settings);
+        let panel = bounds(preview);
+        let image = native_snapshot::capture(settings, Some(2));
+        let y = panel.top - window.top + (panel.bottom - panel.top) * 2 / 3;
+        let x = panel.left - window.left;
+        let sample = |offset| {
+            let pixel = ((y * image.width + x + offset) * 4) as usize;
+            (image.bgra[pixel + 2], image.bgra[pixel])
+        };
+        let (red, other_blue) = sample((panel.right - panel.left) / 4);
+        let (other_red, blue) = sample((panel.right - panel.left) * 3 / 4);
+        red > other_blue && blue > other_red
+    });
+    native_snapshot::capture(settings, Some(2)).save(&format!("wallpaper-preview-{theme}"));
 }
 
 fn click_tab_and_wait_for_pixels(hwnd: HWND, page: usize, field: &str, screenshot: &str) {

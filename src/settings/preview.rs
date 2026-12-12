@@ -268,19 +268,33 @@ impl Preview {
             unsafe {
                 let saved = SaveDC(dc);
                 if saved != 0 {
-                    let diameter = px(16);
-                    let region = CreateRoundRectRgn(
-                        panel.left,
-                        panel.top,
-                        panel.right + 1,
-                        panel.bottom + 1,
-                        diameter,
-                        diameter,
-                    );
-                    if !region.is_null() {
-                        ExtSelectClipRgn(dc, region, RGN_AND);
-                        skin::fill_at(dc, panel, wallpaper, panel.left, panel.top);
-                        DeleteObject(region);
+                    // The settings buffer can shift the viewport. Region
+                    // clipping takes device coordinates, unlike FillRect.
+                    let mut corners = [
+                        POINT {
+                            x: panel.left,
+                            y: panel.top,
+                        },
+                        POINT {
+                            x: panel.right + 1,
+                            y: panel.bottom + 1,
+                        },
+                    ];
+                    if LPtoDP(dc, corners.as_mut_ptr(), 2) != 0 {
+                        let diameter = px(16);
+                        let region = CreateRoundRectRgn(
+                            corners[0].x,
+                            corners[0].y,
+                            corners[1].x,
+                            corners[1].y,
+                            diameter,
+                            diameter,
+                        );
+                        if !region.is_null() {
+                            ExtSelectClipRgn(dc, region, RGN_AND);
+                            skin::fill_at(dc, panel, wallpaper, panel.left, panel.top);
+                            DeleteObject(region);
+                        }
                     }
                     RestoreDC(dc, saved);
                 }
