@@ -258,21 +258,40 @@ fn check_wallpaper_preview(launcher: HWND, pid: u32, theme: &str) {
     });
     select_page(settings, 3);
     let preview = unsafe { GetDlgItem(settings, 2305) };
-    wait(|| {
+    let snapshot = format!("wallpaper-preview-{theme}");
+    let has_wallpaper = |image: &native_snapshot::Bitmap| {
         let window = bounds(settings);
         let panel = bounds(preview);
-        let image = native_snapshot::capture(settings, Some(2));
-        let y = panel.top - window.top + (panel.bottom - panel.top) * 2 / 3;
-        let x = panel.left - window.left;
-        let sample = |offset| {
-            let pixel = ((y * image.width + x + offset) * 4) as usize;
-            (image.bgra[pixel + 2], image.bgra[pixel])
+        let height = panel.bottom - panel.top;
+        let width = panel.right - panel.left;
+        let has_band = |start, end, red: bool| {
+            let (primary, other) = if red { (2, 0) } else { (0, 2) };
+            let left = panel.left - window.left + width * start / 100;
+            let right = panel.left - window.left + width * end / 100;
+            let first = panel.top - window.top + height * 62 / 100;
+            let last = panel.top - window.top + height * 77 / 100;
+            let mut tinted = 0;
+            for y in first..last {
+                for x in left..right {
+                    let pixel = ((y * image.width + x) * 4) as usize;
+                    if image.bgra[pixel + primary] > image.bgra[pixel + other].saturating_add(12) {
+                        tinted += 1;
+                    }
+                }
+            }
+            tinted > 40
         };
-        let (red, other_blue) = sample((panel.right - panel.left) / 4);
-        let (other_red, blue) = sample((panel.right - panel.left) * 3 / 4);
-        red > other_blue && blue > other_red
+        has_band(22, 30, true) && has_band(70, 80, false)
+    };
+    let started = Instant::now();
+    wait(|| {
+        let image = native_snapshot::capture(settings, Some(2));
+        let ready = has_wallpaper(&image);
+        if ready || started.elapsed() > Duration::from_secs(9) {
+            image.save(&snapshot);
+        }
+        ready
     });
-    native_snapshot::capture(settings, Some(2)).save(&format!("wallpaper-preview-{theme}"));
 }
 
 fn click_tab_and_wait_for_pixels(hwnd: HWND, page: usize, field: &str, screenshot: &str) {
