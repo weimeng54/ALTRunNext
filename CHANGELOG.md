@@ -8,8 +8,8 @@
 
 ### 变更 / Changed
 
-- 启动面板的背景图片延伸至整个窗口，搜索框、结果列表和命令预览都能透出同一张图。外观预览同步显示深浅主题中的效果。\
-  Launcher wallpaper fills the entire window, including the search field, results, and command preview. Appearance previews show the same treatment in both themes.
+- 启动面板的背景图片延伸至整个窗口，搜索框、结果列表、选中高亮和命令预览都能透出同一张图。外观预览同步显示深浅主题中的效果。\
+  Launcher wallpaper fills the entire window and shows through the search field, results, selected row, and command preview. Appearance previews show the same treatment in both themes.
 
 ## [1.0.3] - 2026-12-11
 

@@ -4,7 +4,7 @@
 //! A single cached pixel surface supplies both owner-drawn and native controls.
 use super::{Bitmap, cover};
 use crate::{theme, ui::scaled};
-use std::ptr::null_mut;
+use std::{cell::RefCell, ptr::null_mut};
 use windows_sys::Win32::{Foundation::*, Graphics::Gdi::*};
 
 const MATTE: usize = 16;
@@ -109,6 +109,92 @@ pub(crate) fn fill_at(dc: HDC, rect: RECT, brush: HBRUSH, x: i32, y: i32) -> boo
         SetBrushOrgEx(dc, old.x, old.y, null_mut());
     }
     true
+}
+
+// Keep one colour pixel per UI thread so moving the selection only blends
+// the dirty rows, without rebuilding the wallpaper or allocating GDI objects.
+thread_local! {
+    static SELECTION: RefCell<Option<SelectionPixel>> = const { RefCell::new(None) };
+}
+
+struct SelectionPixel {
+    dc: HDC,
+    bitmap: HBITMAP,
+    previous: HGDIOBJ,
+}
+
+impl SelectionPixel {
+    fn new(target: HDC) -> Option<Self> {
+        unsafe {
+            let dc = CreateCompatibleDC(target);
+            if dc.is_null() {
+                return None;
+            }
+            let bitmap = CreateCompatibleBitmap(target, 1, 1);
+            if bitmap.is_null() {
+                DeleteDC(dc);
+                return None;
+            }
+            let previous = SelectObject(dc, bitmap);
+            if previous.is_null() {
+                DeleteObject(bitmap);
+                DeleteDC(dc);
+                return None;
+            }
+            Some(Self {
+                dc,
+                bitmap,
+                previous,
+            })
+        }
+    }
+}
+
+impl Drop for SelectionPixel {
+    fn drop(&mut self) {
+        unsafe {
+            SelectObject(self.dc, self.previous);
+            DeleteObject(self.bitmap);
+            DeleteDC(self.dc);
+        }
+    }
+}
+
+pub(crate) fn highlight_selection(dc: HDC, rect: RECT) -> bool {
+    if theme::high_contrast() {
+        return false;
+    }
+    SELECTION.with(|cached| {
+        let mut cached = cached.borrow_mut();
+        if cached.is_none() {
+            *cached = SelectionPixel::new(dc);
+        }
+        let Some(pixel) = cached.as_ref() else {
+            return false;
+        };
+        let blend = BLENDFUNCTION {
+            BlendOp: AC_SRC_OVER as u8,
+            BlendFlags: 0,
+            SourceConstantAlpha: 179,
+            AlphaFormat: 0,
+        };
+        unsafe {
+            SetPixelV(pixel.dc, 0, 0, theme::selection()) != 0
+                && GdiAlphaBlend(
+                    dc,
+                    rect.left,
+                    rect.top,
+                    rect.right - rect.left,
+                    rect.bottom - rect.top,
+                    pixel.dc,
+                    0,
+                    0,
+                    1,
+                    1,
+                    blend,
+                ) != 0
+        }
+    })
 }
 
 fn rgb(colorref: u32) -> u32 {

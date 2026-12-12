@@ -9,7 +9,7 @@ use windows_sys::Win32::{
 };
 
 mod canvas;
-pub(crate) use canvas::{Layout, fill_at, origin};
+pub(crate) use canvas::{Layout, fill_at, highlight_selection, origin};
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct Request {

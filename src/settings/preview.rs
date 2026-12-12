@@ -333,7 +333,7 @@ impl Preview {
             for (i, (alias, name, _)) in matches.iter().enumerate() {
                 let active = selected.is_some_and(|row| row.0 == *alias);
                 let row = area(9, y, bounds.w - 18, row_height);
-                if active {
+                if active && (wallpaper.is_null() || !skin::highlight_selection(dc, row)) {
                     ui::fill(dc, &row, theme::selection());
                 }
                 self.result_dividers.draw(

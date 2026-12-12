@@ -494,9 +494,12 @@ pub(super) unsafe extern "system" fn window_proc(
                 let e = &s.entries[i];
                 unsafe {
                     let selected = d.itemState & ODS_SELECTED != 0;
+                    let wallpaper = panel::child_wallpaper(s, d.hwndItem, d.hDC, d.rcItem);
                     if selected {
-                        FillRect(d.hDC, &d.rcItem, s.selected_brush);
-                    } else if !panel::child_wallpaper(s, d.hwndItem, d.hDC, d.rcItem) {
+                        if !wallpaper || !crate::skin::highlight_selection(d.hDC, d.rcItem) {
+                            FillRect(d.hDC, &d.rcItem, s.selected_brush);
+                        }
+                    } else if !wallpaper {
                         FillRect(d.hDC, &d.rcItem, s.paper);
                     }
                     s.result_dividers.draw(

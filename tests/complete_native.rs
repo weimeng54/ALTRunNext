@@ -238,10 +238,18 @@ fn launcher_wallpaper_reaches_controls_and_empty_rows() {
             wait(list_surface);
             wait(|| textured(edit, 5, 9, 2));
             wait(|| textured(command_field, 5, 9, 2));
+            let row_height = SendMessageW(list, LB_GETITEMHEIGHT, 0, 0) as i32;
+            assert_eq!(SendMessageW(list, LB_GETCURSEL, 0, 0), 0);
+            // Sample beyond the alias and the name on either side of the row.
+            wait(|| textured(list, 3, 8, row_height - 2));
+            let rect = bounds(list);
+            let sample = (rect.right - rect.left) * 8 / 10;
+            let selected_pixel = pixel(list, sample, row_height - 2);
             native_snapshot::save(hwnd, &format!("launcher-wallpaper-{theme}-{scale}"));
             set(edit, "no_results");
             wait(|| SendMessageW(list, LB_GETCOUNT, 0, 0) == 0);
             wait(list_surface);
+            wait(|| pixel(list, sample, row_height - 2) != selected_pixel);
             if scale == "100" {
                 check_wallpaper_preview(hwnd, child.0.id(), theme);
             }
