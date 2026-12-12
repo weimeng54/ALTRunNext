@@ -206,10 +206,9 @@ pub(super) unsafe extern "system" fn edit_proc(
     }
     let old = STATE.with(|c| c.borrow().as_ref().unwrap().old_edit);
     let previous = unsafe {
-        std::mem::transmute::<
-            isize,
-            unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT,
-        >(old)
+        std::mem::transmute::<isize, unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT>(
+            old,
+        )
     };
     if msg == WM_PAINT
         && w == 0
