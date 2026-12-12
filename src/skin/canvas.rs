@@ -112,7 +112,7 @@ pub(crate) fn fill_at(dc: HDC, rect: RECT, brush: HBRUSH, x: i32, y: i32) -> boo
 }
 
 fn rgb(colorref: u32) -> u32 {
-    (colorref & 0xff) << 16 | (colorref & 0xff00) | (colorref >> 16) & 0xff
+    ((colorref & 0xff) << 16) | (colorref & 0xff00) | ((colorref >> 16) & 0xff)
 }
 
 fn mix(base: u32, over: u32, amount: u32) -> u32 {
@@ -175,7 +175,8 @@ pub(super) fn compose(image: &Bitmap, style: Style) -> Option<Brush> {
     if width <= 0 || height <= 0 || i64::from(width) * i64::from(height) > 16_000_000 {
         return None;
     }
-    let (src_x, src_y, src_w, src_h) = cover((image.width, image.height), (width, height), style.crop);
+    let (src_x, src_y, src_w, src_h) =
+        cover((image.width, image.height), (width, height), style.crop);
     let tint = rgb(image.tint);
     let edge = [line, line, width - line, height - line];
     let texture = style.strength * if style.dark { 128 } else { 103 } / 100;

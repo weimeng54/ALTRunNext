@@ -19,11 +19,23 @@ use windows_sys::Win32::{
 };
 
 pub fn button_on(item: &DRAWITEMSTRUCT, primary: bool, backdrop: u32, dpi: i32) {
-    draw_button(item, primary, |dc, rect| fill(dc, &rect, backdrop), dpi, ButtonContent::Label);
+    draw_button(
+        item,
+        primary,
+        |dc, rect| fill(dc, &rect, backdrop),
+        dpi,
+        ButtonContent::Label,
+    );
 }
 
 pub fn menu_button(item: &DRAWITEMSTRUCT, dpi: i32) {
-    draw_button(item, false, |dc, rect| fill(dc, &rect, theme::chrome()), dpi, ButtonContent::Dropdown);
+    draw_button(
+        item,
+        false,
+        |dc, rect| fill(dc, &rect, theme::chrome()),
+        dpi,
+        ButtonContent::Dropdown,
+    );
 }
 
 pub(crate) fn caption_button(

@@ -820,9 +820,16 @@ pub(super) unsafe extern "system" fn list_proc(
         }
         return 0;
     }
-    let old = STATE.with(|c| c.borrow().as_ref().unwrap().old_list);
+    let (old, wallpaper) = STATE.with(|c| {
+        let state = c.borrow();
+        let s = state.as_ref().unwrap();
+        (s.old_list, s.skin.is_some())
+    });
     unsafe {
-        CallWindowProcW(
+        let before = (wallpaper
+            && matches!(msg, WM_VSCROLL | WM_KEYDOWN | LB_SETTOPINDEX | LB_SETCURSEL))
+        .then(|| SendMessageW(hwnd, LB_GETTOPINDEX, 0, 0));
+        let result = CallWindowProcW(
             Some(std::mem::transmute::<
                 isize,
                 unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT,
@@ -831,6 +838,12 @@ pub(super) unsafe extern "system" fn list_proc(
             msg,
             w,
             l,
-        )
+        );
+        if before.is_some_and(|top| top != SendMessageW(hwnd, LB_GETTOPINDEX, 0, 0)) {
+            // The system may scroll existing pixels along with the rows.
+            // Repaint against the stationary panel image.
+            InvalidateRect(hwnd, std::ptr::null(), 0);
+        }
+        result
     }
 }

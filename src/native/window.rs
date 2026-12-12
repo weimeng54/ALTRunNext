@@ -11,7 +11,11 @@ pub(super) unsafe extern "system" fn window_proc(
 ) -> LRESULT {
     let _panel = if matches!(
         msg,
-        WM_PAINT | WM_CTLCOLORSTATIC | WM_CTLCOLOREDIT | WM_CTLCOLORLISTBOX | crate::ui::PAINT_BACKDROP
+        WM_PAINT
+            | WM_CTLCOLORSTATIC
+            | WM_CTLCOLOREDIT
+            | WM_CTLCOLORLISTBOX
+            | crate::ui::PAINT_BACKDROP
     ) || (msg == WM_DRAWITEM
         && l != 0
         && unsafe { (*(l as *const DRAWITEMSTRUCT)).CtlType } != ODT_MENU)

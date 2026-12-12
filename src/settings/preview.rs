@@ -8,7 +8,7 @@ use crate::{
     ui::{make_font, scaled},
 };
 use altrun_probe::preferences::{Font, Preferences};
-use std::{path::Path, sync::mpsc};
+use std::{path::Path, ptr::null_mut, sync::mpsc};
 use windows_sys::Win32::{
     Foundation::*,
     Graphics::Gdi::*,
@@ -213,8 +213,11 @@ impl Preview {
             RECT::default()
         };
         bitmap.brush(
-            skin::Layout::new(panel.right - panel.left, panel.bottom - panel.top, dpi)
-                .with_bands(relative(9, 35, bounds.w - 18, input_height), scaled(12, dpi), footer),
+            skin::Layout::new(panel.right - panel.left, panel.bottom - panel.top, dpi).with_bands(
+                relative(9, 35, bounds.w - 18, input_height),
+                scaled(12, dpi),
+                footer,
+            ),
             &self.prefs.get("BGCrop"),
             self.prefs.number("BGStrength"),
         )
@@ -229,11 +232,17 @@ impl Preview {
             } else {
                 let mut window = RECT::default();
                 GetWindowRect(input, &mut window);
-                offset = POINT { x: window.left, y: window.top };
+                offset = POINT {
+                    x: window.left,
+                    y: window.top,
+                };
                 MapWindowPoints(null_mut(), preview, &mut offset, 1);
             }
         }
-        POINT { x: panel.left - offset.x, y: panel.top - offset.y }
+        POINT {
+            x: panel.left - offset.x,
+            y: panel.top - offset.y,
+        }
     }
 
     pub(super) fn has_wallpaper(&self) -> bool {

@@ -115,7 +115,9 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
             if brush.is_null() {
                 return 0;
             }
-            let offset = s.preview.input_origin(s.dpi, input, s.preview_controls[1], false);
+            let offset = s
+                .preview
+                .input_origin(s.dpi, input, s.preview_controls[1], false);
             let mut bounds = RECT::default();
             unsafe {
                 GetWindowRect(input, &mut bounds);
@@ -138,12 +140,9 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
                     }
                     let brush = s.preview.wallpaper(s.dpi);
                     if !brush.is_null() {
-                        let offset = s.preview.input_origin(
-                            s.dpi,
-                            l as HWND,
-                            s.preview_controls[1],
-                            true,
-                        );
+                        let offset =
+                            s.preview
+                                .input_origin(s.dpi, l as HWND, s.preview_controls[1], true);
                         unsafe { SetBkMode(w as HDC, TRANSPARENT as i32) };
                         crate::skin::origin(w as HDC, offset.x, offset.y);
                         return brush as isize;
@@ -214,14 +213,23 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
             let (error, preview, query) = EDITOR.with(|c| {
                 let mut state = c.borrow_mut();
                 let s = state.as_mut().unwrap();
-                (s.preview.complete(), s.preview_controls[1], s.preview_controls[2])
+                (
+                    s.preview.complete(),
+                    s.preview_controls[1],
+                    s.preview_controls[2],
+                )
             });
             if let Some(error) = error {
                 status(&error);
             }
             unsafe {
                 InvalidateRect(preview, std::ptr::null(), 0);
-                RedrawWindow(query, std::ptr::null(), null_mut(), RDW_INVALIDATE | RDW_FRAME);
+                RedrawWindow(
+                    query,
+                    std::ptr::null(),
+                    null_mut(),
+                    RDW_INVALIDATE | RDW_FRAME,
+                );
                 InvalidateRect(GetDlgItem(hwnd, IMAGE_THUMB as i32), std::ptr::null(), 0);
             }
             0

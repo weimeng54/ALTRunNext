@@ -3,7 +3,10 @@
 
 //! Optional image decoding lives entirely off the resident UI thread.
 use std::{cell::RefCell, ffi::c_void, path::PathBuf, ptr::null_mut};
-use windows_sys::Win32::{Foundation::RECT, Graphics::Gdi::{HBRUSH, HDC}};
+use windows_sys::Win32::{
+    Foundation::RECT,
+    Graphics::Gdi::{HBRUSH, HDC},
+};
 
 mod canvas;
 pub(crate) use canvas::{Layout, fill_at, origin};
@@ -82,7 +85,9 @@ impl Bitmap {
         if cached.as_ref().is_none_or(|(old, _)| *old != style) {
             *cached = canvas::compose(self, style).map(|brush| (style, brush));
         }
-        cached.as_ref().map_or(null_mut(), |(_, brush)| brush.handle())
+        cached
+            .as_ref()
+            .map_or(null_mut(), |(_, brush)| brush.handle())
     }
 }
 
@@ -184,8 +189,7 @@ pub fn load(request: &Request) -> Result<Bitmap, String> {
             let max = width.max(height).max(1024);
             let w = (width * 1024 / max).max(1);
             let h = (height * 1024 / max).max(1);
-            if GdipGetImageThumbnail(image, w, h, &mut thumbnail, std::ptr::null(), null_mut())
-                != 0
+            if GdipGetImageThumbnail(image, w, h, &mut thumbnail, std::ptr::null(), null_mut()) != 0
             {
                 Err("ui.could_not_create_the_background_image".into())
             } else if let Some(pixels) = pixels(thumbnail, w, h) {
