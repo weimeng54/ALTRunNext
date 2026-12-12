@@ -100,6 +100,30 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
             }
             0
         }
+        ui::PAINT_BACKDROP => EDITOR.with(|c| {
+            let Ok(state) = c.try_borrow() else {
+                return 0;
+            };
+            let Some(s) = state.as_ref() else {
+                return 0;
+            };
+            let input = l as HWND;
+            if input != s.preview_controls[2] {
+                return 0;
+            }
+            let brush = s.preview.wallpaper(s.dpi);
+            if brush.is_null() {
+                return 0;
+            }
+            let offset = s.preview.input_origin(s.dpi, input, s.preview_controls[1], false);
+            let mut bounds = RECT::default();
+            unsafe {
+                GetWindowRect(input, &mut bounds);
+                let (left, top) = (bounds.left, bounds.top);
+                OffsetRect(&mut bounds, -left, -top);
+            }
+            crate::skin::fill_at(w as HDC, bounds, brush, offset.x, offset.y) as LRESULT
+        }),
         WM_CTLCOLORSTATIC | WM_CTLCOLOREDIT | WM_CTLCOLORLISTBOX | WM_CTLCOLORBTN => {
             EDITOR.with(|c| {
                 let s = c.borrow();
@@ -111,6 +135,18 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
                     unsafe {
                         SetBkColor(w as HDC, s.preview.input_colours.1);
                         SetTextColor(w as HDC, s.preview.input_colours.2);
+                    }
+                    let brush = s.preview.wallpaper(s.dpi);
+                    if !brush.is_null() {
+                        let offset = s.preview.input_origin(
+                            s.dpi,
+                            l as HWND,
+                            s.preview_controls[1],
+                            true,
+                        );
+                        unsafe { SetBkMode(w as HDC, TRANSPARENT as i32) };
+                        crate::skin::origin(w as HDC, offset.x, offset.y);
+                        return brush as isize;
                     }
                     return s.preview_paper as isize;
                 }
@@ -175,16 +211,17 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
             0
         }
         preview::READY => {
-            let (error, preview) = EDITOR.with(|c| {
+            let (error, preview, query) = EDITOR.with(|c| {
                 let mut state = c.borrow_mut();
                 let s = state.as_mut().unwrap();
-                (s.preview.complete(), s.preview_controls[1])
+                (s.preview.complete(), s.preview_controls[1], s.preview_controls[2])
             });
             if let Some(error) = error {
                 status(&error);
             }
             unsafe {
                 InvalidateRect(preview, std::ptr::null(), 0);
+                RedrawWindow(query, std::ptr::null(), null_mut(), RDW_INVALIDATE | RDW_FRAME);
                 InvalidateRect(GetDlgItem(hwnd, IMAGE_THUMB as i32), std::ptr::null(), 0);
             }
             0

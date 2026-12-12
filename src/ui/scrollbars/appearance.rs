@@ -1,7 +1,7 @@
 // Copyright (c) 2026 GPT-6.2 Sol
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 
-use super::{Axis, fill, rounded, scaled};
+use super::{Axis, rounded, scaled};
 use crate::theme;
 use windows_sys::Win32::{Foundation::RECT, Graphics::Gdi::HDC};
 
@@ -36,7 +36,6 @@ impl Visual {
                 theme::rgb(237, 242, 247),
             )
         };
-        fill(dc, &bounds, theme::paper());
         let draw = |width, start, end, colour| {
             let width = scaled(width, dpi).clamp(1, axis.cross_length(bounds).max(1));
             let rect = axis.centered(bounds, width, start, end);

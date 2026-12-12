@@ -275,8 +275,12 @@ fn draw_edit_frame(hwnd: HWND, dc: HDC, style: EditStyle, buffer_screen: bool) {
             } else {
                 theme::border()
             };
-            fill(target, &rect, backdrop);
-            rounded(target, rect, scaled(12, style.dpi), paper, border);
+            if super::painting::paint_backdrop(hwnd, target) {
+                super::painting::rounded_outline(target, rect, scaled(12, style.dpi), border);
+            } else {
+                fill(target, &rect, backdrop);
+                rounded(target, rect, scaled(12, style.dpi), paper, border);
+            }
             if style.number {
                 draw_arrows(target, rect, style.dpi);
             }

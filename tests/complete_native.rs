@@ -162,6 +162,91 @@ fn pixel(hwnd: HWND, x: i32, y: i32) -> u32 {
     }
 }
 
+#[test]
+fn launcher_wallpaper_reaches_controls_and_empty_rows() {
+    let root = std::env::current_dir().unwrap().join("target/full-panel-background");
+    std::fs::create_dir_all(&root).unwrap();
+    let data = root.join("shortcuts.tsv");
+    std::fs::write(&data, "example\tSynthetic app\tnotepad.exe\t0\n").unwrap();
+    // Use three vertical bands so the artwork can be detected in each child
+    // window independently, including below the last matching launch item.
+    let mut bmp = vec![0; 54];
+    bmp[..2].copy_from_slice(b"BM");
+    bmp[2..6].copy_from_slice(&(54u32 + 96 * 72 * 3).to_le_bytes());
+    bmp[10..14].copy_from_slice(&54u32.to_le_bytes());
+    bmp[14..18].copy_from_slice(&40u32.to_le_bytes());
+    bmp[18..22].copy_from_slice(&96u32.to_le_bytes());
+    bmp[22..26].copy_from_slice(&72u32.to_le_bytes());
+    bmp[26..28].copy_from_slice(&1u16.to_le_bytes());
+    bmp[28..30].copy_from_slice(&24u16.to_le_bytes());
+    for _ in 0..72 {
+        for colour in [[45, 75, 245], [95, 221, 42], [240, 150, 75]] {
+            for _ in 0..32 {
+                bmp.extend(colour);
+            }
+        }
+    }
+    std::fs::write(root.join("fixture.bmp"), bmp).unwrap();
+    let exe = std::env::var_os("ALTRUN_RELEASE_SMOKE_EXE")
+        .unwrap_or_else(|| env!("CARGO_BIN_EXE_ALTRunNext").into());
+    for (theme, scale) in [
+        ("dark", "100"),
+        ("dark", "125"),
+        ("dark", "150"),
+        ("dark", "200"),
+        ("light", "100"),
+        ("light", "125"),
+        ("light", "150"),
+        ("light", "200"),
+    ] {
+        std::fs::write(
+            data.with_extension("settings.ini"),
+            format!(
+                "[Config]\nTheme={theme}\nMaxRows=10\nShowSkin=1\nBGStrength=90\nBGFileName=fixture.bmp\n"
+            ),
+        )
+        .unwrap();
+        let child = Running(
+            Command::new(&exe)
+                .args(["--show", "--safe-mode", "--ui-scale", scale, "--data"])
+                .arg(&data)
+                .spawn()
+                .unwrap(),
+        );
+        let mut hwnd = null_mut();
+        wait(|| {
+            hwnd = window("ALTRun.Native.PerformanceProbe", child.0.id());
+            !hwnd.is_null() && unsafe { IsWindowVisible(hwnd) != 0 }
+        });
+        unsafe {
+            let list = GetDlgItem(hwnd, 1002);
+            let edit = GetDlgItem(hwnd, 1001);
+            let command_field = GetDlgItem(hwnd, 1003);
+            let textured = |control: HWND, p: i32, q: i32, y: i32| {
+                let rect = bounds(control);
+                let width = rect.right - rect.left;
+                let a = pixel(control, width * p / 10, y);
+                let b = pixel(control, width * q / 10, y);
+                a != b && a != u32::MAX && b != u32::MAX
+            };
+            let list_surface = || {
+                let rect = bounds(list);
+                textured(list, 2, 8, (rect.bottom - rect.top) * 3 / 4)
+            };
+            wait(list_surface);
+            assert!(textured(edit, 5, 9, 2), "search field: {theme} {scale}");
+            assert!(
+                textured(command_field, 5, 9, 2),
+                "command field: {theme} {scale}"
+            );
+            native_snapshot::save(hwnd, &format!("launcher-wallpaper-{theme}-{scale}"));
+            set(edit, "no_results");
+            wait(|| SendMessageW(list, LB_GETCOUNT, 0, 0) == 0);
+            wait(list_surface);
+        }
+    }
+}
+
 fn click_tab_and_wait_for_pixels(hwnd: HWND, page: usize, field: &str, screenshot: &str) {
     unsafe {
         let tabs = GetDlgItem(hwnd, 2301);

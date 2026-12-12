@@ -25,6 +25,7 @@ pub(crate) use fields::{
     NUMBER_STEP, buffer_edit_selection, combo, slider, style_combo, style_edit,
     style_edit_with_colours, style_number, style_search, style_slider,
 };
+pub(crate) use painting::{PAINT_BACKDROP, rounded_outline};
 pub(crate) use painting::{
     Chevron, ResultDividers, STATIC_CENTER_IMAGE, app_icon, buffered, chevron, draw_app_icon, fill,
     launcher_title, line_text, paint_with_children, panel_caption, rounded, row_focus, window_text,

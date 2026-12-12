@@ -19,14 +19,19 @@ use windows_sys::Win32::{
 };
 
 pub fn button_on(item: &DRAWITEMSTRUCT, primary: bool, backdrop: u32, dpi: i32) {
-    draw_button(item, primary, backdrop, dpi, ButtonContent::Label);
+    draw_button(item, primary, |dc, rect| fill(dc, &rect, backdrop), dpi, ButtonContent::Label);
 }
 
 pub fn menu_button(item: &DRAWITEMSTRUCT, dpi: i32) {
-    draw_button(item, false, theme::chrome(), dpi, ButtonContent::Dropdown);
+    draw_button(item, false, |dc, rect| fill(dc, &rect, theme::chrome()), dpi, ButtonContent::Dropdown);
 }
 
-pub(crate) fn caption_button(item: &DRAWITEMSTRUCT, backdrop: u32, dpi: i32, icon: CaptionIcon) {
+pub(crate) fn caption_button(
+    item: &DRAWITEMSTRUCT,
+    backdrop: impl FnOnce(HDC, RECT),
+    dpi: i32,
+    icon: CaptionIcon,
+) {
     draw_button(item, false, backdrop, dpi, ButtonContent::Icon(icon));
 }
 
@@ -39,7 +44,7 @@ enum ButtonContent {
 fn draw_button(
     item: &DRAWITEMSTRUCT,
     primary: bool,
-    backdrop: u32,
+    backdrop: impl FnOnce(HDC, RECT),
     dpi: i32,
     content: ButtonContent,
 ) {
@@ -63,7 +68,7 @@ fn draw_button(
     } else {
         (theme::control_surface(), theme::text())
     };
-    fill(dc, &rect, backdrop);
+    backdrop(dc, rect);
     rounded(
         dc,
         rect,

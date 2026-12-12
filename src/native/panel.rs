@@ -408,7 +408,49 @@ fn layout_results(hwnd: HWND, layout: PanelLayout) {
     }
 }
 
-pub(super) fn paint_title(hwnd: HWND, item: &DRAWITEMSTRUCT) {
+fn search_bounds(s: &State, rect: RECT) -> RECT {
+    RECT {
+        left: scaled(10, s.dpi),
+        top: scaled(29, s.dpi),
+        right: rect.right - scaled(10, s.dpi),
+        bottom: scaled(60, s.dpi),
+    }
+}
+
+pub(super) fn wallpaper(s: &State) -> HBRUSH {
+    let Some(image) = &s.skin else {
+        return null_mut();
+    };
+    let mut rect = RECT::default();
+    unsafe { GetClientRect(s.hwnd, &mut rect) };
+    let footer = if s.preferences.flag("ShowCommandLine") || s.error {
+        RECT {
+            left: scaled(12, s.dpi),
+            top: rect.bottom - scaled(24, s.dpi),
+            right: rect.right - scaled(12, s.dpi),
+            bottom: rect.bottom - scaled(5, s.dpi),
+        }
+    } else {
+        RECT::default()
+    };
+    image.brush(
+        crate::skin::Layout::new(rect.right, rect.bottom, s.dpi).with_bands(
+            search_bounds(s, rect),
+            scaled(8, s.dpi),
+            footer,
+        ),
+        &s.preferences.get("BGCrop"),
+        s.preferences.number("BGStrength"),
+    )
+}
+
+pub(super) fn child_wallpaper(s: &State, child: HWND, dc: HDC, bounds: RECT) -> bool {
+    let mut offset = POINT::default();
+    unsafe { MapWindowPoints(child, s.hwnd, &mut offset, 1) };
+    crate::skin::fill_at(dc, bounds, wallpaper(s), -offset.x, -offset.y)
+}
+
+pub(super) fn paint_title(item: &DRAWITEMSTRUCT) {
     let name = crate::ui::window_text(item.hwndItem);
     STATE.with(|state| {
         let state = state.borrow();
@@ -417,30 +459,8 @@ pub(super) fn paint_title(hwnd: HWND, item: &DRAWITEMSTRUCT) {
         };
         let dc = item.hDC;
         unsafe {
-            FillRect(dc, &item.rcItem, s.background);
-            if let Some(bitmap) = &s.skin {
-                let mut origin = POINT { x: 0, y: 0 };
-                let mut rect: RECT = zeroed();
-                GetClientRect(hwnd, &mut rect);
-                MapWindowPoints(item.hwndItem, hwnd, &mut origin, 1);
-                OffsetRect(&mut rect, -origin.x, -origin.y);
-                let old = SaveDC(dc);
-                if old != 0 {
-                    IntersectClipRect(
-                        dc,
-                        item.rcItem.left,
-                        item.rcItem.top,
-                        item.rcItem.right,
-                        item.rcItem.bottom,
-                    );
-                    bitmap.draw(
-                        dc,
-                        rect,
-                        &s.preferences.get("BGCrop"),
-                        s.preferences.number("BGStrength"),
-                    );
-                    RestoreDC(dc, old);
-                }
+            if !child_wallpaper(s, item.hwndItem, dc, item.rcItem) {
+                FillRect(dc, &item.rcItem, s.background);
             }
             let font = SelectObject(dc, s.title_font);
             crate::ui::launcher_title(dc, item.rcItem, &name, s.font_colours[0], s.dpi);
@@ -458,31 +478,33 @@ pub(super) fn paint_panel(hwnd: HWND) {
             let Some(s) = s.as_ref() else {
                 return;
             };
-            if let Some(bitmap) = &s.skin {
-                let mut rect: RECT = zeroed();
-                GetClientRect(hwnd, &mut rect);
-                bitmap.draw(
-                    dc,
-                    rect,
-                    &s.preferences.get("BGCrop"),
-                    s.preferences.number("BGStrength"),
-                );
+            let mut rect = RECT::default();
+            GetClientRect(hwnd, &mut rect);
+            let image = wallpaper(s);
+            if !crate::skin::fill_at(dc, rect, image, 0, 0) {
+                FillRect(dc, &rect, s.background);
+                let diameter = scaled(16, s.dpi);
+                crate::ui::rounded_outline(dc, rect, diameter, theme::border());
             }
-            let old_brush = SelectObject(dc, s.input_paper);
+            let search = search_bounds(s, rect);
+            let old_brush = SelectObject(
+                dc,
+                if image.is_null() {
+                    s.input_paper
+                } else {
+                    GetStockObject(NULL_BRUSH)
+                },
+            );
             let old_pen = SelectObject(dc, s.border);
-            let mut panel: RECT = zeroed();
-            GetClientRect(hwnd, &mut panel);
             RoundRect(
                 dc,
-                scaled(10, s.dpi),
-                scaled(29, s.dpi),
-                panel.right - scaled(10, s.dpi),
-                scaled(60, s.dpi),
+                search.left,
+                search.top,
+                search.right,
+                search.bottom,
                 scaled(8, s.dpi),
                 scaled(8, s.dpi),
             );
-            let mut rect: RECT = zeroed();
-            GetClientRect(hwnd, &mut rect);
             if s.preferences.flag("ShowCommandLine") || s.error {
                 let mut label = RECT::default();
                 if s.error {
@@ -781,12 +803,17 @@ pub(super) unsafe extern "system" fn list_proc(
         return 1;
     }
     if msg == WM_PAINT && w == 0 {
-        let paper = STATE.with(|c| c.borrow().as_ref().unwrap().paper);
         unsafe {
             let mut paint = PAINTSTRUCT::default();
             let dc = BeginPaint(hwnd, &mut paint);
             crate::ui::buffered(dc, paint.rcPaint, |target| {
-                FillRect(target, &paint.rcPaint, paper);
+                STATE.with(|c| {
+                    let state = c.borrow();
+                    let s = state.as_ref().unwrap();
+                    if !child_wallpaper(s, hwnd, target, paint.rcPaint) {
+                        FillRect(target, &paint.rcPaint, s.paper);
+                    }
+                });
                 SendMessageW(hwnd, WM_PRINTCLIENT, target as WPARAM, PRF_CLIENT as LPARAM);
             });
             EndPaint(hwnd, &paint);

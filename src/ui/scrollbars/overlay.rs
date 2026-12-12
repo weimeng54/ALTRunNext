@@ -144,6 +144,9 @@ fn paint(hwnd: HWND, control: HWND, axis: Axis, dpi: i32, dc: HDC) {
     let mut bounds = RECT::default();
     unsafe { GetClientRect(hwnd, &mut bounds) };
     let length = track_length(hwnd, control, axis);
+    if !crate::ui::painting::paint_backdrop(hwnd, dc) {
+        fill(dc, &bounds, theme::paper());
+    }
     if let Some(thumb) = Thumb::measure(control, axis, length, dpi) {
         Visual {
             track_start: thumb.start,
@@ -153,8 +156,6 @@ fn paint(hwnd: HWND, control: HWND, axis: Axis, dpi: i32, dc: HDC) {
             active: !matches!(Pointer::read(hwnd), Pointer::Outside),
         }
         .draw(dc, bounds, axis, dpi);
-    } else {
-        fill(dc, &bounds, theme::paper());
     }
 }
 

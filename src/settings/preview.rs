@@ -115,7 +115,7 @@ impl Preview {
                 right: rect.right - 1,
                 bottom: rect.bottom - 1,
             };
-            bitmap.draw(item.hDC, inner, "center", self.prefs.number("BGStrength"));
+            bitmap.draw_thumb(item.hDC, inner, self.prefs.number("BGStrength"));
         }
     }
 
@@ -190,6 +190,56 @@ impl Preview {
         )
     }
 
+    pub(super) fn wallpaper(&self, dpi: i32) -> HBRUSH {
+        let Some(bitmap) = &self.bitmap else {
+            return null_mut();
+        };
+        let _palette = self.palette.enter();
+        let (bounds, input_height, row_height) = self.geometry();
+        let panel = bounds.pixels(dpi);
+        let relative = |x, y, width, height| {
+            let mut rect = BoxRect::new(bounds.x + x, bounds.y + y, width, height).pixels(dpi);
+            unsafe { OffsetRect(&mut rect, -panel.left, -panel.top) };
+            rect
+        };
+        let footer = if self.prefs.flag("ShowCommandLine") {
+            relative(
+                9,
+                40 + input_height + self.visible_rows() * row_height,
+                bounds.w - 18,
+                24,
+            )
+        } else {
+            RECT::default()
+        };
+        bitmap.brush(
+            skin::Layout::new(panel.right - panel.left, panel.bottom - panel.top, dpi)
+                .with_bands(relative(9, 35, bounds.w - 18, input_height), scaled(12, dpi), footer),
+            &self.prefs.get("BGCrop"),
+            self.prefs.number("BGStrength"),
+        )
+    }
+
+    pub(super) fn input_origin(&self, dpi: i32, input: HWND, preview: HWND, client: bool) -> POINT {
+        let panel = self.geometry().0.pixels(dpi);
+        let mut offset = POINT::default();
+        unsafe {
+            if client {
+                MapWindowPoints(input, preview, &mut offset, 1);
+            } else {
+                let mut window = RECT::default();
+                GetWindowRect(input, &mut window);
+                offset = POINT { x: window.left, y: window.top };
+                MapWindowPoints(null_mut(), preview, &mut offset, 1);
+            }
+        }
+        POINT { x: panel.left - offset.x, y: panel.top - offset.y }
+    }
+
+    pub(super) fn has_wallpaper(&self) -> bool {
+        self.bitmap.is_some()
+    }
+
     pub fn paint(&self, item: &DRAWITEMSTRUCT, dpi: i32, query: &str) {
         let _preview = self.palette.enter();
         let dc = item.hDC;
@@ -204,26 +254,23 @@ impl Preview {
         let shadow = area(-2, 3, bounds.w + 4, bounds.h + 3);
         ui::rounded(dc, shadow, px(16), theme::chrome(), theme::chrome());
         ui::rounded(dc, panel, px(16), theme::surface(), theme::border());
-        if let Some(bitmap) = &self.bitmap {
+        let wallpaper = self.wallpaper(dpi);
+        if !wallpaper.is_null() {
             unsafe {
                 let saved = SaveDC(dc);
                 if saved != 0 {
+                    let diameter = px(16);
                     let region = CreateRoundRectRgn(
-                        panel.left + 1,
-                        panel.top + 1,
-                        panel.right - 1,
-                        panel.bottom - 1,
-                        px(15),
-                        px(15),
+                        panel.left,
+                        panel.top,
+                        panel.right + 1,
+                        panel.bottom + 1,
+                        diameter,
+                        diameter,
                     );
                     if !region.is_null() {
                         ExtSelectClipRgn(dc, region, RGN_AND);
-                        bitmap.draw(
-                            dc,
-                            panel,
-                            &self.prefs.get("BGCrop"),
-                            self.prefs.number("BGStrength"),
-                        );
+                        skin::fill_at(dc, panel, wallpaper, panel.left, panel.top);
                         DeleteObject(region);
                     }
                     RestoreDC(dc, saved);
@@ -257,19 +304,15 @@ impl Preview {
             SelectObject(dc, row_font);
             let mut y = 39 + input_height;
             let list_height = self.visible_rows() * row_height;
-            ui::fill(dc, &area(9, y, bounds.w - 18, list_height), theme::paper());
+            if wallpaper.is_null() {
+                ui::fill(dc, &area(9, y, bounds.w - 18, list_height), theme::paper());
+            }
             for (i, (alias, name, _)) in matches.iter().enumerate() {
                 let active = selected.is_some_and(|row| row.0 == *alias);
                 let row = area(9, y, bounds.w - 18, row_height);
-                ui::fill(
-                    dc,
-                    &row,
-                    if active {
-                        theme::selection()
-                    } else {
-                        theme::paper()
-                    },
-                );
+                if active {
+                    ui::fill(dc, &row, theme::selection());
+                }
                 self.result_dividers.draw(
                     dc,
                     row,
@@ -327,11 +370,13 @@ impl Preview {
                 let y = 39 + input_height + list_height;
                 SelectObject(dc, command_font);
                 ui::fill(dc, &area(9, y, bounds.w - 18, 1), theme::divider());
-                ui::fill(
-                    dc,
-                    &area(9, y + 1, bounds.w - 18, 24),
-                    theme::control_surface(),
-                );
+                if wallpaper.is_null() {
+                    ui::fill(
+                        dc,
+                        &area(9, y + 1, bounds.w - 18, 24),
+                        theme::control_surface(),
+                    );
+                }
                 if let Some((_, _, path)) = selected {
                     ui::line_text(
                         dc,

@@ -140,7 +140,7 @@ pub(crate) fn run() -> Result<(), String> {
             WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
             class.as_ptr(),
             wide("ALTRunNext").as_ptr(),
-            WS_POPUP | WS_BORDER | WS_CLIPCHILDREN,
+            WS_POPUP | WS_CLIPCHILDREN,
             400,
             220,
             420,
@@ -158,6 +158,15 @@ pub(crate) fn run() -> Result<(), String> {
         let dpi = crate::ui::geometry::window_dpi(hwnd);
         let rounded = 2_i32;
         DwmSetWindowAttribute(hwnd, 33, &rounded as *const _ as *const _, 4);
+        // The launcher draws its frame in the client area so the wallpaper can
+        // extend beneath the outline.
+        let no_border = 0xfffffffe_u32; // DWMWA_COLOR_NONE
+        DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_BORDER_COLOR as u32,
+            (&raw const no_border).cast(),
+            size_of::<u32>() as u32,
+        );
         let no_transitions = 1i32;
         DwmSetWindowAttribute(hwnd, 3, &no_transitions as *const _ as _, 4);
         let font = CreateFontW(

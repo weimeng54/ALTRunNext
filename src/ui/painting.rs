@@ -16,6 +16,25 @@ use windows_sys::Win32::{
 mod result_dividers;
 pub(crate) use result_dividers::ResultDividers;
 
+// Paint a child-sized backdrop when its owner has a composited surface.
+pub(crate) const PAINT_BACKDROP: u32 = WM_APP + 0x420;
+
+pub(crate) fn paint_backdrop(hwnd: HWND, dc: HDC) -> bool {
+    unsafe { SendMessageW(GetParent(hwnd), PAINT_BACKDROP, dc as WPARAM, hwnd as LPARAM) != 0 }
+}
+
+pub(crate) fn rounded_outline(dc: HDC, rect: RECT, diameter: i32, colour: u32) {
+    unsafe {
+        let pen = CreatePen(PS_SOLID, 1, colour);
+        let old_pen = SelectObject(dc, pen);
+        let old_brush = SelectObject(dc, GetStockObject(NULL_BRUSH));
+        RoundRect(dc, rect.left, rect.top, rect.right, rect.bottom, diameter, diameter);
+        SelectObject(dc, old_brush);
+        SelectObject(dc, old_pen);
+        DeleteObject(pen);
+    }
+}
+
 pub const STATIC_CENTER_IMAGE: u32 = 0x0200;
 
 /// Draw a row cue only while its native list owns keyboard focus.

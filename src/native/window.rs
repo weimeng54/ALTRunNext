@@ -11,7 +11,7 @@ pub(super) unsafe extern "system" fn window_proc(
 ) -> LRESULT {
     let _panel = if matches!(
         msg,
-        WM_PAINT | WM_CTLCOLORSTATIC | WM_CTLCOLOREDIT | WM_CTLCOLORLISTBOX
+        WM_PAINT | WM_CTLCOLORSTATIC | WM_CTLCOLOREDIT | WM_CTLCOLORLISTBOX | crate::ui::PAINT_BACKDROP
     ) || (msg == WM_DRAWITEM
         && l != 0
         && unsafe { (*(l as *const DRAWITEMSTRUCT)).CtlType } != ODT_MENU)
@@ -394,8 +394,15 @@ pub(super) unsafe extern "system" fn window_proc(
             0
         }
         WM_ERASEBKGND => {
-            let brush = STATE
-                .with(|c| c.borrow().as_ref().map(|s| s.background))
+            let brush = STATE.with(|c| {
+                let state = c.borrow();
+                state.as_ref().map(|s| (s.background, s.skin.is_some()))
+            });
+            if brush.is_some_and(|(_, textured)| textured) {
+                return 1;
+            }
+            let brush = brush
+                .map(|(brush, _)| brush)
                 .unwrap_or_else(|| unsafe { GetSysColorBrush(COLOR_WINDOW) });
             let mut rect: RECT = unsafe { zeroed() };
             unsafe {
@@ -440,7 +447,7 @@ pub(super) unsafe extern "system" fn window_proc(
         WM_DRAWITEM => {
             let d = unsafe { &*(l as *const DRAWITEMSTRUCT) };
             if d.CtlID as usize == TITLE {
-                paint_title(hwnd, d);
+                paint_title(d);
                 return 1;
             }
             if d.CtlType == ODT_BUTTON {
@@ -449,7 +456,21 @@ pub(super) unsafe extern "system" fn window_proc(
                     .iter()
                     .find(|(id, _, _)| *id == d.CtlID as usize)
                 {
-                    crate::ui::caption_button(d, theme::surface(), dpi, *icon);
+                    crate::ui::caption_button(
+                        d,
+                        |dc, rect| {
+                            let painted = STATE.with(|c| {
+                                c.borrow().as_ref().is_some_and(|s| {
+                                    panel::child_wallpaper(s, d.hwndItem, dc, rect)
+                                })
+                            });
+                            if !painted {
+                                crate::ui::fill(dc, &rect, theme::surface());
+                            }
+                        },
+                        dpi,
+                        *icon,
+                    );
                 } else {
                     crate::ui::button_on(d, false, theme::surface(), dpi);
                 }
@@ -469,11 +490,11 @@ pub(super) unsafe extern "system" fn window_proc(
                 let e = &s.entries[i];
                 unsafe {
                     let selected = d.itemState & ODS_SELECTED != 0;
-                    FillRect(
-                        d.hDC,
-                        &d.rcItem,
-                        if selected { s.selected_brush } else { s.paper },
-                    );
+                    if selected {
+                        FillRect(d.hDC, &d.rcItem, s.selected_brush);
+                    } else if !panel::child_wallpaper(s, d.hwndItem, d.hDC, d.rcItem) {
+                        FillRect(d.hDC, &d.rcItem, s.paper);
+                    }
                     s.result_dividers.draw(
                         d.hDC,
                         d.rcItem,
@@ -547,6 +568,27 @@ pub(super) unsafe extern "system" fn window_proc(
             });
             1
         }
+        crate::ui::PAINT_BACKDROP => STATE.with(|c| {
+            let Ok(state) = c.try_borrow() else {
+                return 0;
+            };
+            let Some(s) = state.as_ref() else {
+                return 0;
+            };
+            let child = l as HWND;
+            let mut rect = RECT::default();
+            let mut offset = POINT::default();
+            unsafe {
+                GetWindowRect(child, &mut rect);
+                ScreenToClient(hwnd, (&raw mut rect).cast::<POINT>());
+                offset.x = rect.left;
+                offset.y = rect.top;
+            }
+            let mut bounds = RECT::default();
+            unsafe { GetClientRect(child, &mut bounds) };
+            crate::skin::fill_at(w as HDC, bounds, panel::wallpaper(s), -offset.x, -offset.y)
+                as LRESULT
+        }),
         WM_CTLCOLORSTATIC | WM_CTLCOLOREDIT | WM_CTLCOLORLISTBOX => STATE.with(|c| {
             let state = c.borrow();
             let Some(s) = state.as_ref() else {
@@ -583,6 +625,18 @@ pub(super) unsafe extern "system" fn window_proc(
                         theme::surface()
                     },
                 );
+            }
+            if paper {
+                let brush = panel::wallpaper(s);
+                if !brush.is_null() {
+                    let mut offset = POINT::default();
+                    unsafe {
+                        MapWindowPoints(l as HWND, hwnd, &mut offset, 1);
+                        SetBkMode(dc, TRANSPARENT as i32);
+                    }
+                    crate::skin::origin(dc, -offset.x, -offset.y);
+                    return brush as LRESULT;
+                }
             }
             if l as HWND == s.edit {
                 s.input_paper as LRESULT

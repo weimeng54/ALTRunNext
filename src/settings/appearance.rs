@@ -242,6 +242,7 @@ pub(super) fn refresh_preview(force: bool) {
         let mut editor = c.borrow_mut();
         let editor = editor.as_mut().unwrap();
         let previous = editor.preview.input_colours;
+        let had_wallpaper = editor.preview.has_wallpaper();
         editor
             .preview
             .update(prefs.clone(), &editor.data, editor.hwnd);
@@ -253,7 +254,7 @@ pub(super) fn refresh_preview(force: bool) {
                 editor.preview_paper = CreateSolidBrush(editor.preview.input_colours.1);
             }
         }
-        previous != editor.preview.input_colours
+        previous != editor.preview.input_colours || had_wallpaper || editor.preview.has_wallpaper()
     });
     if matches!(page, 3 | 4) {
         align_preview();

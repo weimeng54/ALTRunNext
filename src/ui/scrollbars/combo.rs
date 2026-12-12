@@ -49,6 +49,7 @@ fn paint(hwnd: HWND, dc: HDC, dpi: i32, active: bool) {
     }
     // The dropdown retains the system's thumb geometry and selection tracking.
     let length = Axis::Vertical.length(bounds);
+    crate::ui::fill(dc, &bounds, crate::theme::paper());
     Visual {
         track_start: bar.dxyLineButton,
         track_end: length - bar.dxyLineButton,

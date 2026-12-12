@@ -2,8 +2,11 @@
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 
 //! Optional image decoding lives entirely off the resident UI thread.
-use std::{ffi::c_void, path::PathBuf, ptr::null_mut};
-use windows_sys::Win32::{Foundation::RECT, Graphics::Gdi::*};
+use std::{cell::RefCell, ffi::c_void, path::PathBuf, ptr::null_mut};
+use windows_sys::Win32::{Foundation::RECT, Graphics::Gdi::{HBRUSH, HDC}};
+
+mod canvas;
+pub(crate) use canvas::{Layout, fill_at, origin};
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct Request {
@@ -40,16 +43,12 @@ impl Request {
 }
 
 pub struct Bitmap {
-    handle: usize,
+    pixels: Vec<u32>,
+    matte: Vec<u32>,
     tint: u32,
     width: i32,
     height: i32,
-}
-
-impl Drop for Bitmap {
-    fn drop(&mut self) {
-        unsafe { DeleteObject(self.handle as _) };
-    }
+    canvas: RefCell<Option<(canvas::Style, canvas::Brush)>>,
 }
 
 fn cover(source: (i32, i32), destination: (i32, i32), position: &str) -> (i32, i32, i32, i32) {
@@ -70,35 +69,23 @@ fn cover(source: (i32, i32), destination: (i32, i32), position: &str) -> (i32, i
 }
 
 impl Bitmap {
-    pub fn draw(&self, dc: HDC, rect: RECT, position: &str, strength: i32) {
-        let width = rect.right - rect.left;
-        let height = rect.bottom - rect.top;
-        if width <= 0 || height <= 0 {
-            return;
-        }
-        let (x, y, w, h) = cover((self.width, self.height), (width, height), position);
-        unsafe {
-            let memory = CreateCompatibleDC(dc);
-            if memory.is_null() {
-                return;
-            }
-            let old = SelectObject(memory, self.handle as HBITMAP);
-            // Keep the decoded bitmap while the user drags the strength slider.
-            crate::ui::fill(dc, &rect, self.tint);
-            let blend = BLENDFUNCTION {
-                BlendOp: AC_SRC_OVER as u8,
-                BlendFlags: 0,
-                SourceConstantAlpha: ((strength.clamp(0, 100) * 34 * 255 + 5000) / 10000) as u8,
-                AlphaFormat: 0,
-            };
-            GdiAlphaBlend(
-                dc, rect.left, rect.top, width, height, memory, x, y, w, h, blend,
-            );
-            SelectObject(memory, old);
-            DeleteDC(memory);
+    pub fn draw_thumb(&self, dc: HDC, rect: RECT, strength: i32) {
+        let layout = Layout::new(rect.right - rect.left, rect.bottom - rect.top, 96);
+        if let Some(brush) = canvas::compose(self, canvas::Style::new(layout, "center", strength)) {
+            fill_at(dc, rect, brush.handle(), rect.left, rect.top);
         }
     }
+
+    pub fn brush(&self, layout: Layout, position: &str, strength: i32) -> HBRUSH {
+        let style = canvas::Style::new(layout, position, strength);
+        let mut cached = self.canvas.borrow_mut();
+        if cached.as_ref().is_none_or(|(old, _)| *old != style) {
+            *cached = canvas::compose(self, style).map(|brush| (style, brush));
+        }
+        cached.as_ref().map_or(null_mut(), |(_, brush)| brush.handle())
+    }
 }
+
 #[repr(C)]
 struct Startup {
     version: u32,
@@ -111,11 +98,14 @@ unsafe extern "system" {
     fn GdiplusStartup(token: *mut usize, input: *const Startup, output: *mut c_void) -> i32;
     fn GdiplusShutdown(token: usize);
     fn GdipLoadImageFromFile(file: *const u16, image: *mut *mut c_void) -> i32;
-    fn GdipCreateHBITMAPFromBitmap(
-        image: *mut c_void,
-        bitmap: *mut *mut c_void,
-        background: u32,
+    fn GdipBitmapLockBits(
+        bitmap: *mut c_void,
+        rect: *const c_void,
+        flags: u32,
+        format: i32,
+        data: *mut BitmapData,
     ) -> i32;
+    fn GdipBitmapUnlockBits(bitmap: *mut c_void, data: *mut BitmapData) -> i32;
     fn GdipDisposeImage(image: *mut c_void) -> i32;
     fn GdipGetImageWidth(image: *mut c_void, width: *mut u32) -> i32;
     fn GdipGetImageHeight(image: *mut c_void, height: *mut u32) -> i32;
@@ -128,6 +118,37 @@ unsafe extern "system" {
         data: *mut c_void,
     ) -> i32;
 }
+#[repr(C)]
+struct BitmapData {
+    width: u32,
+    height: u32,
+    stride: i32,
+    format: i32,
+    scan: *const u8,
+    reserved: usize,
+}
+
+fn pixels(image: *mut c_void, width: u32, height: u32) -> Option<Vec<u32>> {
+    unsafe {
+        let mut data: BitmapData = std::mem::zeroed();
+        const PREMULTIPLIED_BGRA: i32 = 0x000e_200b;
+        if GdipBitmapLockBits(image, std::ptr::null(), 1, PREMULTIPLIED_BGRA, &mut data) != 0 {
+            return None;
+        }
+        let mut pixels = Vec::with_capacity((width * height) as usize);
+        if !data.scan.is_null() && data.width == width && data.height == height {
+            for y in 0..height as isize {
+                let row = data.scan.offset(y * data.stride as isize);
+                for x in 0..width as usize {
+                    pixels.push(row.add(4 * x).cast::<u32>().read_unaligned());
+                }
+            }
+        }
+        GdipBitmapUnlockBits(image, &mut data);
+        (!pixels.is_empty()).then_some(pixels)
+    }
+}
+
 pub fn load(request: &Request) -> Result<Bitmap, String> {
     use std::os::windows::ffi::OsStrExt;
     let wide = request
@@ -163,20 +184,21 @@ pub fn load(request: &Request) -> Result<Bitmap, String> {
             let max = width.max(height).max(1024);
             let w = (width * 1024 / max).max(1);
             let h = (height * 1024 / max).max(1);
-            let mut bitmap = null_mut();
-            let rgb = request.tint;
-            let argb = 0xff000000 | ((rgb & 255) << 16) | (rgb & 0xff00) | ((rgb >> 16) & 255);
-            if GdipGetImageThumbnail(image, w, h, &mut thumbnail, std::ptr::null(), null_mut()) != 0
-                || GdipCreateHBITMAPFromBitmap(thumbnail, &mut bitmap, argb) != 0
+            if GdipGetImageThumbnail(image, w, h, &mut thumbnail, std::ptr::null(), null_mut())
+                != 0
             {
                 Err("ui.could_not_create_the_background_image".into())
-            } else {
+            } else if let Some(pixels) = pixels(thumbnail, w, h) {
                 Ok(Bitmap {
-                    handle: bitmap as usize,
-                    tint: rgb,
+                    matte: canvas::matte(&pixels, w as usize, h as usize),
+                    pixels,
+                    tint: request.tint,
                     width: w as i32,
                     height: h as i32,
+                    canvas: RefCell::new(None),
                 })
+            } else {
+                Err("ui.could_not_create_the_background_image".into())
             }
         };
         if !thumbnail.is_null() {
