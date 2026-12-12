@@ -450,6 +450,31 @@ pub(super) fn child_wallpaper(s: &State, child: HWND, dc: HDC, bounds: RECT) -> 
     crate::skin::fill_at(dc, bounds, wallpaper(s), -offset.x, -offset.y)
 }
 
+pub(super) fn paint_wallpaper_cue(hwnd: HWND, dc: HDC) {
+    let _palette = panel_colours();
+    STATE.with(|c| {
+        let state = c.borrow();
+        let Some(s) = state.as_ref() else {
+            return;
+        };
+        unsafe {
+            let mut rect = RECT::default();
+            GetClientRect(hwnd, &mut rect);
+            if child_wallpaper(s, hwnd, dc, rect) {
+                let old = SelectObject(dc, s.input_font);
+                crate::ui::line_text(
+                    dc,
+                    rect,
+                    &crate::localization::tr("ui.type_a_shortcut_enter_to_launch_esc"),
+                    theme::muted(),
+                    DT_END_ELLIPSIS,
+                );
+                SelectObject(dc, old);
+            }
+        }
+    });
+}
+
 pub(super) fn paint_title(item: &DRAWITEMSTRUCT) {
     let name = crate::ui::window_text(item.hwndItem);
     STATE.with(|state| {

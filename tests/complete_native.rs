@@ -162,7 +162,6 @@ fn pixel(hwnd: HWND, x: i32, y: i32) -> u32 {
     }
 }
 
-#[test]
 fn launcher_wallpaper_reaches_controls_and_empty_rows() {
     let root = std::env::current_dir()
         .unwrap()
@@ -235,6 +234,7 @@ fn launcher_wallpaper_reaches_controls_and_empty_rows() {
                 let rect = bounds(list);
                 textured(list, 2, 8, (rect.bottom - rect.top) * 3 / 4)
             };
+            native_snapshot::save(hwnd, &format!("launcher-wallpaper-initial-{theme}-{scale}"));
             wait(list_surface);
             wait(|| textured(edit, 5, 9, 2));
             wait(|| textured(command_field, 5, 9, 2));
@@ -892,4 +892,5 @@ fn complete_native_settings_history_matching_and_instance_regression() {
     }
     drop(child);
     live_settings::slow_writes_and_conflict();
+    launcher_wallpaper_reaches_controls_and_empty_rows();
 }

@@ -205,18 +205,36 @@ pub(super) unsafe extern "system" fn edit_proc(
         return 0;
     }
     let old = STATE.with(|c| c.borrow().as_ref().unwrap().old_edit);
-    let result = unsafe {
-        CallWindowProcW(
-            Some(std::mem::transmute::<
-                isize,
-                unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT,
-            >(old)),
-            hwnd,
-            msg,
-            w,
-            l,
-        )
+    let previous = unsafe {
+        std::mem::transmute::<
+            isize,
+            unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT,
+        >(old)
     };
+    if msg == WM_PAINT
+        && w == 0
+        && !composing
+        && unsafe { GetWindowTextLengthW(hwnd) } == 0
+        && STATE.with(|c| c.borrow().as_ref().is_some_and(|s| s.skin.is_some()))
+    {
+        unsafe {
+            let mut paint = PAINTSTRUCT::default();
+            let dc = BeginPaint(hwnd, &mut paint);
+            crate::ui::buffered(dc, paint.rcPaint, |target| {
+                CallWindowProcW(
+                    Some(previous),
+                    hwnd,
+                    WM_PRINTCLIENT,
+                    target as WPARAM,
+                    PRF_CLIENT as LPARAM,
+                );
+                panel::paint_wallpaper_cue(hwnd, target);
+            });
+            EndPaint(hwnd, &paint);
+        }
+        return 0;
+    }
+    let result = unsafe { CallWindowProcW(Some(previous), hwnd, msg, w, l) };
     if matches!(msg, WM_SETFOCUS | WM_KILLFOCUS) {
         update_search_ime(msg == WM_SETFOCUS);
     }
