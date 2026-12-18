@@ -123,7 +123,7 @@ pub(super) unsafe extern "system" fn window_proc(
             position_panel();
             let edit = STATE.with(|c| c.borrow().as_ref().unwrap().edit);
             unsafe {
-                super::panel::show_focused(hwnd, edit);
+                super::panel::show_focused(hwnd, edit, msg == WM_HOTKEY);
                 popup_sound();
                 let delay =
                     STATE.with(|c| c.borrow().as_ref().unwrap().preferences.auto_hide_delay());

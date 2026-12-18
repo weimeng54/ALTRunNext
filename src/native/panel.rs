@@ -14,7 +14,7 @@ pub(super) fn update_caption_button_labels(hwnd: HWND) {
     }
 }
 
-pub(super) fn show_focused(hwnd: HWND, edit: HWND) {
+pub(super) fn show_focused(hwnd: HWND, edit: HWND, from_hotkey: bool) {
     unsafe {
         if IsWindowVisible(hwnd) == 0 {
             // Showing the parent exposes the child HWNDs before their queued
@@ -30,7 +30,8 @@ pub(super) fn show_focused(hwnd: HWND, edit: HWND) {
             };
             let cloaked = cloak(1) >= 0;
             ShowWindow(hwnd, SW_SHOWNOACTIVATE);
-            if cloaked {
+            if cloaked && from_hotkey {
+                // Let Windows route keystrokes to the search field while we finish painting.
                 SetForegroundWindow(hwnd);
                 SetFocus(edit);
             }
@@ -67,7 +68,7 @@ pub(super) fn show_inline_error(message: &str) {
         SetWindowTextW(error, wide(&message).as_ptr());
         crate::ui::language::caption(error, key);
         layout_inline_error();
-        show_focused(hwnd, edit);
+        show_focused(hwnd, edit, false);
     }
 }
 

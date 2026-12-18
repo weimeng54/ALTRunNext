@@ -14,8 +14,7 @@ use windows_sys::Win32::System::{DataExchange::*, Memory::*};
 use windows_sys::Win32::UI::Controls::{LVM_GETITEMCOUNT, TB_ENDTRACK, TB_THUMBTRACK, TBM_SETPOS};
 use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    INPUT, INPUT_0, INPUT_KEYBOARD, IsWindowEnabled, KEYBDINPUT, KEYEVENTF_KEYUP, RegisterHotKey,
-    SendInput, UnregisterHotKey, VK_MENU,
+    IsWindowEnabled, RegisterHotKey, UnregisterHotKey,
 };
 use windows_sys::Win32::{Foundation::*, Graphics::Gdi::*, UI::WindowsAndMessaging::*};
 #[repr(C)]
@@ -164,29 +163,6 @@ fn pixel(hwnd: HWND, x: i32, y: i32) -> u32 {
     }
 }
 
-fn send_keys<const N: usize>(keys: [(u16, u32); N]) {
-    let input = keys.map(|(key, flags)| INPUT {
-        r#type: INPUT_KEYBOARD,
-        Anonymous: INPUT_0 {
-            ki: KEYBDINPUT {
-                wVk: key,
-                dwFlags: flags,
-                ..Default::default()
-            },
-        },
-    });
-    assert_eq!(
-        unsafe {
-            SendInput(
-                N as u32,
-                input.as_ptr(),
-                std::mem::size_of::<INPUT>() as i32,
-            )
-        },
-        N as u32
-    );
-}
-
 fn launcher_is_revealed(hwnd: HWND) -> bool {
     let mut cloaked = 0_u32;
     unsafe {
@@ -293,16 +269,7 @@ fn launcher_wallpaper_reaches_controls_and_empty_rows() {
             // Inspect the reopened frame before requesting any native repaint.
             command(hwnd, 18001);
             wait(|| IsWindowVisible(hwnd) == 0);
-            if scale == "100" {
-                send_keys([
-                    (VK_MENU, 0),
-                    (b'R' as u16, 0),
-                    (b'R' as u16, KEYEVENTF_KEYUP),
-                    (VK_MENU, KEYEVENTF_KEYUP),
-                ]);
-            } else {
-                assert_ne!(PostMessageW(hwnd, WM_APP + 1, 0, 0), 0);
-            }
+            assert_ne!(PostMessageW(hwnd, WM_HOTKEY, 17001, 0), 0);
             wait(|| launcher_is_revealed(hwnd));
             assert!(
                 list_surface(),
@@ -312,8 +279,6 @@ fn launcher_wallpaper_reaches_controls_and_empty_rows() {
             assert!(textured(command_field, 5, 9, 2));
             assert_eq!(pixel(list, sample, row_height - 2), selected_pixel);
             if scale == "100" {
-                send_keys([(b'E' as u16, 0), (b'E' as u16, KEYEVENTF_KEYUP)]);
-                wait(|| text(edit).eq_ignore_ascii_case("e"));
                 check_wallpaper_preview(hwnd, child.0.id(), theme);
             }
         }

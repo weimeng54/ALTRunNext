@@ -8,7 +8,10 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::{IsWindowEnabled, VK_ESCAPE};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+    INPUT, INPUT_0, INPUT_KEYBOARD, IsWindowEnabled, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput,
+    VK_CONTROL, VK_ESCAPE, VK_MENU, VK_RETURN,
+};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 use windows_sys::Win32::{
     Foundation::{HWND, POINT, RECT},
@@ -408,7 +411,11 @@ fn clicking_a_result_keeps_the_search_input_ready_for_typing() {
             native_snapshot::save(hwnd, &format!("empty-{scale}"));
             SendMessageW(hwnd, WM_ACTIVATE, WA_INACTIVE as usize, 0);
             assert_eq!(IsWindowVisible(hwnd), 0);
-            SendMessageW(hwnd, WM_HOTKEY, 17001, 0);
+            if scale == "100" {
+                type_after_reopen(hwnd, edit);
+            } else {
+                SendMessageW(hwnd, WM_HOTKEY, 17001, 0);
+            }
             assert_ne!(IsWindowVisible(hwnd), 0);
             let _ = std::fs::remove_file(&marker);
             SendMessageW(edit, WM_SETTEXT, 0, wide("r").as_ptr() as isize);
@@ -530,10 +537,6 @@ fn clicking_a_result_keeps_the_search_input_ready_for_typing() {
 }
 
 fn press_administrator_shortcut(launcher: HWND, search: HWND) {
-    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-        INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VK_CONTROL,
-        VK_RETURN,
-    };
     unsafe {
         let mut gui = GUITHREADINFO {
             cbSize: std::mem::size_of::<GUITHREADINFO>() as u32,
@@ -543,29 +546,68 @@ fn press_administrator_shortcut(launcher: HWND, search: HWND) {
         assert_ne!(GetGUIThreadInfo(thread, &mut gui), 0);
         assert_eq!(gui.hwndFocus, search);
         assert_eq!(GetForegroundWindow(), launcher);
-        let keys = [
+        send_keys([
             (VK_CONTROL, 0),
             (VK_RETURN, 0),
             (VK_RETURN, KEYEVENTF_KEYUP),
             (VK_CONTROL, KEYEVENTF_KEYUP),
-        ];
-        let input = keys.map(|(key, flags)| INPUT {
-            r#type: INPUT_KEYBOARD,
-            Anonymous: INPUT_0 {
-                ki: KEYBDINPUT {
-                    wVk: key,
-                    dwFlags: flags,
-                    ..Default::default()
-                },
-            },
-        });
-        assert_eq!(
-            SendInput(
-                input.len() as u32,
-                input.as_ptr(),
-                std::mem::size_of::<INPUT>() as i32
-            ),
-            input.len() as u32
-        );
+        ]);
     }
+}
+
+fn type_after_reopen(launcher: HWND, search: HWND) {
+    send_keys([
+        (VK_MENU, 0),
+        (b'R' as u16, 0),
+        (b'R' as u16, KEYEVENTF_KEYUP),
+        (VK_MENU, KEYEVENTF_KEYUP),
+    ]);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    unsafe {
+        while IsWindowVisible(launcher) == 0 || GetForegroundWindow() != launcher {
+            assert!(
+                Instant::now() < deadline,
+                "Alt+R did not activate the launcher"
+            );
+            thread::sleep(Duration::from_millis(1));
+        }
+        send_keys([(b'Z' as u16, 0), (b'Z' as u16, KEYEVENTF_KEYUP)]);
+        let mut word = [0_u16; 2];
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            if SendMessageW(search, WM_GETTEXT, 2, word.as_mut_ptr() as isize) == 1
+                && [u16::from(b'z'), u16::from(b'Z')].contains(&word[0])
+            {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "the first search character was lost"
+            );
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+}
+
+fn send_keys<const N: usize>(keys: [(u16, u32); N]) {
+    let input = keys.map(|(key, flags)| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: key,
+                dwFlags: flags,
+                ..Default::default()
+            },
+        },
+    });
+    assert_eq!(
+        unsafe {
+            SendInput(
+                N as u32,
+                input.as_ptr(),
+                std::mem::size_of::<INPUT>() as i32,
+            )
+        },
+        N as u32
+    );
 }
