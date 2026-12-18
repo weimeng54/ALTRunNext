@@ -6,10 +6,12 @@
 
 ## [未发布 / Unreleased]
 
+## [1.0.5] - 2026-12-18
+
 ### 变更 / Changed
 
-- 重复呼出启动面板时复用已绘制的默认结果，减少重绘，并在首帧完成前遮蔽窗口。\
-  Reopening the launcher reuses the painted default results to reduce redraw work and keeps the window concealed until the first frame is ready.
+- 重复呼出启动面板时复用已绘制的默认结果，减少重绘。按 `Alt+R` 呼出时，搜索框更早取得焦点。\
+  Reopening the launcher reuses the painted default results to reduce redraw work. The search field receives focus earlier when opened with `Alt+R`.
 
 ## [1.0.4] - 2026-12-12
 
@@ -291,7 +293,10 @@
 - 首次启动跟随 Windows 显示语言。内置英文和简体中文，便携包附带日语、韩语、法语、德语和西班牙语，并支持外置语言包。\
   The app follows the Windows display language on first launch. English and Simplified Chinese are built in. The portable ZIP includes Japanese, Korean, French, German, and Spanish, and the app supports external language packs.
 
-[未发布 / Unreleased]: https://github.com/weimeng54/ALTRunNext/compare/v1.0.2...main
+[未发布 / Unreleased]: https://github.com/weimeng54/ALTRunNext/compare/v1.0.5...main
+[1.0.5]: https://github.com/weimeng54/ALTRunNext/compare/v1.0.4...v1.0.5
+[1.0.4]: https://github.com/weimeng54/ALTRunNext/compare/v1.0.3...v1.0.4
+[1.0.3]: https://github.com/weimeng54/ALTRunNext/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/weimeng54/ALTRunNext/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/weimeng54/ALTRunNext/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/weimeng54/ALTRunNext/compare/v0.5.0...v1.0.0
