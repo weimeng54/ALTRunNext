@@ -123,6 +123,7 @@ pub(super) fn reset_search() {
 }
 
 pub(super) fn rebuild_index(s: &mut State) {
+    panel::invalidate_result_frame();
     s.default_list_ready = false;
     s.list_dirty = true;
     s.index = index_with_usage(&s.entries, &s.usage);

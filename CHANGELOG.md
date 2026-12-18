@@ -6,6 +6,11 @@
 
 ## [未发布 / Unreleased]
 
+### 变更 / Changed
+
+- 重复呼出启动面板时复用已绘制的默认结果，减少重绘，并在首帧完成前遮蔽窗口。\
+  Reopening the launcher reuses the painted default results to reduce redraw work and keeps the window concealed until the first frame is ready.
+
 ## [1.0.4] - 2026-12-12
 
 ### 变更 / Changed

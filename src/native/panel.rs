@@ -3,6 +3,9 @@
 
 use super::*;
 
+mod reopen_frame;
+pub(super) use reopen_frame::invalidate as invalidate_result_frame;
+
 pub(super) fn update_caption_button_labels(hwnd: HWND) {
     for (id, _, key) in CAPTION_BUTTONS {
         let title = crate::localization::tr(key);
@@ -27,6 +30,10 @@ pub(super) fn show_focused(hwnd: HWND, edit: HWND) {
             };
             let cloaked = cloak(1) >= 0;
             ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+            if cloaked {
+                SetForegroundWindow(hwnd);
+                SetFocus(edit);
+            }
             RedrawWindow(
                 hwnd,
                 std::ptr::null(),
@@ -38,8 +45,10 @@ pub(super) fn show_focused(hwnd: HWND, edit: HWND) {
                 cloak(0);
             }
         }
-        SetForegroundWindow(hwnd);
-        SetFocus(edit);
+        if GetForegroundWindow() != hwnd || GetFocus() != edit {
+            SetForegroundWindow(hwnd);
+            SetFocus(edit);
+        }
     }
 }
 
@@ -569,6 +578,7 @@ pub(super) fn panel_colours() -> Option<theme::Restore> {
 }
 
 pub(super) fn refresh_colours() {
+    invalidate_result_frame();
     let mut prefs = STATE.with(|state| state.borrow().as_ref().unwrap().preferences.clone());
     if let Some(mode) = theme::applied_mode() {
         let _ = prefs.set("Theme", &mode);
@@ -617,6 +627,9 @@ pub(super) fn apply_fonts(previous: Option<&altrun_probe::preferences::Preferenc
     });
     let changed =
         |key: &str| previous.is_none_or(|old| old.values.get(key) != prefs.values.get(key));
+    if changed("ListFont") {
+        invalidate_result_frame();
+    }
     let _palette = panel_colours();
     unsafe {
         let definitions = [
@@ -780,6 +793,7 @@ pub(super) fn load_skin() {
         if request == s.skin_request {
             return None;
         }
+        invalidate_result_frame();
         s.skin = None;
         s.skin_request = request.clone();
         request.map(|request| (request, s.skin_sender.clone(), s.hwnd as usize))
@@ -831,16 +845,24 @@ pub(super) unsafe extern "system" fn list_proc(
         unsafe {
             let mut paint = PAINTSTRUCT::default();
             let dc = BeginPaint(hwnd, &mut paint);
-            crate::ui::buffered(dc, paint.rcPaint, |target| {
+            let draw = |target: HDC, rect: RECT| {
                 STATE.with(|c| {
                     let state = c.borrow();
                     let s = state.as_ref().unwrap();
-                    if !child_wallpaper(s, hwnd, target, paint.rcPaint) {
-                        FillRect(target, &paint.rcPaint, s.paper);
+                    if !child_wallpaper(s, hwnd, target, rect) {
+                        FillRect(target, &rect, s.paper);
                     }
                 });
                 SendMessageW(hwnd, WM_PRINTCLIENT, target as WPARAM, PRF_CLIENT as LPARAM);
-            });
+            };
+            let dirty = paint.rcPaint;
+            if !dc.is_null()
+                && dirty.right > dirty.left
+                && dirty.bottom > dirty.top
+                && !reopen_frame::paint(hwnd, dc, dirty, draw)
+            {
+                crate::ui::buffered(dc, dirty, |target| draw(target, dirty));
+            }
             EndPaint(hwnd, &paint);
         }
         return 0;

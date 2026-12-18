@@ -252,7 +252,10 @@ pub(super) unsafe extern "system" fn window_proc(
                 while let Ok((request, result)) = s.skin_results.try_recv() {
                     if s.skin_request.as_ref() == Some(&request) {
                         match result {
-                            Ok(bitmap) => s.skin = Some(bitmap),
+                            Ok(bitmap) => {
+                                panel::invalidate_result_frame();
+                                s.skin = Some(bitmap);
+                            }
                             Err(error) => errors.push(error),
                         }
                     }

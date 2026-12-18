@@ -67,6 +67,56 @@ pub(crate) fn row_focus(item: &DRAWITEMSTRUCT, bounds: &RECT) {
     }
 }
 
+pub(crate) struct PaintBuffer {
+    pub(crate) dc: HDC,
+    bitmap: HBITMAP,
+}
+
+impl PaintBuffer {
+    pub(crate) fn new(reference: HDC, width: i32, height: i32) -> Option<Self> {
+        unsafe {
+            let dc = CreateCompatibleDC(reference);
+            if dc.is_null() {
+                return None;
+            }
+            let bitmap = CreateCompatibleBitmap(reference, width, height);
+            if bitmap.is_null() || SelectObject(dc, bitmap).is_null() {
+                DeleteDC(dc);
+                if !bitmap.is_null() {
+                    DeleteObject(bitmap);
+                }
+                return None;
+            }
+            Some(Self { dc, bitmap })
+        }
+    }
+
+    pub(crate) fn present(&self, target: HDC, rect: RECT) -> bool {
+        unsafe {
+            BitBlt(
+                target,
+                rect.left,
+                rect.top,
+                rect.right - rect.left,
+                rect.bottom - rect.top,
+                self.dc,
+                rect.left,
+                rect.top,
+                SRCCOPY,
+            ) != 0
+        }
+    }
+}
+
+impl Drop for PaintBuffer {
+    fn drop(&mut self) {
+        unsafe {
+            DeleteDC(self.dc);
+            DeleteObject(self.bitmap);
+        }
+    }
+}
+
 /// Compose a dirty rectangle before presenting it to the clipped window DC.
 pub(crate) fn buffered(dc: HDC, rect: RECT, draw: impl FnOnce(HDC)) {
     let width = rect.right - rect.left;
@@ -74,31 +124,26 @@ pub(crate) fn buffered(dc: HDC, rect: RECT, draw: impl FnOnce(HDC)) {
     if dc.is_null() || width <= 0 || height <= 0 {
         return;
     }
+    let Some(buffer) = PaintBuffer::new(dc, width, height) else {
+        draw(dc);
+        return;
+    };
     unsafe {
-        let memory = CreateCompatibleDC(dc);
-        if memory.is_null() {
-            draw(dc);
-            return;
-        }
-        let bitmap = CreateCompatibleBitmap(dc, width, height);
-        if bitmap.is_null() {
-            DeleteDC(memory);
-            draw(dc);
-            return;
-        }
-        let old = SelectObject(memory, bitmap);
-        SetViewportOrgEx(memory, -rect.left, -rect.top, std::ptr::null_mut());
+        SetViewportOrgEx(buffer.dc, -rect.left, -rect.top, std::ptr::null_mut());
         BitBlt(
-            memory, rect.left, rect.top, width, height, dc, rect.left, rect.top, SRCCOPY,
+            buffer.dc,
+            rect.left,
+            rect.top,
+            width,
+            height,
+            dc,
+            rect.left,
+            rect.top,
+            SRCCOPY,
         );
-        draw(memory);
-        BitBlt(
-            dc, rect.left, rect.top, width, height, memory, rect.left, rect.top, SRCCOPY,
-        );
-        SelectObject(memory, old);
-        DeleteObject(bitmap);
-        DeleteDC(memory);
     }
+    draw(buffer.dc);
+    buffer.present(dc, rect);
 }
 
 /// Present a form and its visible child controls in a single buffered paint.
