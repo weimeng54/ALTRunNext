@@ -131,15 +131,7 @@ pub(crate) fn buffered(dc: HDC, rect: RECT, draw: impl FnOnce(HDC)) {
     unsafe {
         SetViewportOrgEx(buffer.dc, -rect.left, -rect.top, std::ptr::null_mut());
         BitBlt(
-            buffer.dc,
-            rect.left,
-            rect.top,
-            width,
-            height,
-            dc,
-            rect.left,
-            rect.top,
-            SRCCOPY,
+            buffer.dc, rect.left, rect.top, width, height, dc, rect.left, rect.top, SRCCOPY,
         );
     }
     draw(buffer.dc);

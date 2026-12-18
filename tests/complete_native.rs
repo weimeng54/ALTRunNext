@@ -176,7 +176,13 @@ fn send_keys<const N: usize>(keys: [(u16, u32); N]) {
         },
     });
     assert_eq!(
-        unsafe { SendInput(N as u32, input.as_ptr(), std::mem::size_of::<INPUT>() as i32) },
+        unsafe {
+            SendInput(
+                N as u32,
+                input.as_ptr(),
+                std::mem::size_of::<INPUT>() as i32,
+            )
+        },
         N as u32
     );
 }
@@ -298,7 +304,12 @@ fn launcher_wallpaper_reaches_controls_and_empty_rows() {
                 assert_ne!(PostMessageW(hwnd, WM_APP + 1, 0, 0), 0);
             }
             wait(|| launcher_is_revealed(hwnd));
-            assert!(list_surface(), "reopened list lost its wallpaper at {scale}%");
+            assert!(
+                list_surface(),
+                "reopened list lost its wallpaper at {scale}%"
+            );
+            assert!(textured(edit, 5, 9, 2));
+            assert!(textured(command_field, 5, 9, 2));
             assert_eq!(pixel(list, sample, row_height - 2), selected_pixel);
             if scale == "100" {
                 send_keys([(b'E' as u16, 0), (b'E' as u16, KEYEVENTF_KEYUP)]);
