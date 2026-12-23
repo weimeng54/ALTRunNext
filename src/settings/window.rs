@@ -77,6 +77,9 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
         }
         WM_NOTIFY if l != 0 => {
             let header = unsafe { &*(l as *const NMHDR) };
+            if header.code == NM_CUSTOMDRAW && header.idFrom == framing::ZOOM {
+                return ui::slider(unsafe { &*(l as *const NMCUSTOMDRAW) });
+            }
             if header.idFrom == EMAIL_LINK && matches!(header.code, NM_CLICK | NM_RETURN) {
                 open_about_link(hwnd, CONTACT_URI, "ui.couldn_t_open_the_default_mail_app");
                 return 0;
@@ -222,6 +225,7 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
             if let Some(error) = error {
                 status(&error);
             }
+            framing::sync(hwnd);
             unsafe {
                 InvalidateRect(preview, std::ptr::null(), 0);
                 RedrawWindow(
@@ -235,6 +239,9 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
             0
         }
         WM_HSCROLL if l != 0 && EDITOR.with(|c| c.borrow().is_some()) => {
+            if framing::slider(hwnd, l as HWND) {
+                return 0;
+            }
             let slider = field("BGStrength");
             if l as HWND == slider.value {
                 let strength = unsafe { SendMessageW(slider.value, TBM_GETPOS, 0, 0) } as i32;
@@ -474,6 +481,13 @@ pub(crate) fn open(
                         && !crate::search_ime::is_composing(msg.hwnd)
                     {
                         form::commit_fields(&[key]);
+                        continue;
+                    }
+                    if msg.message == WM_KEYDOWN
+                        && msg.wParam as u16 == VK_ESCAPE
+                        && framing::cancel(hwnd)
+                    {
+                        SetFocus(GetDlgItem(hwnd, framing::OPEN as i32));
                         continue;
                     }
                     if ui::dialogs::close_on_escape(hwnd, &msg) {

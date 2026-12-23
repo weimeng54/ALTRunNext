@@ -7,7 +7,7 @@ use crate::{
     ui::geometry::BoxRect,
     ui::{make_font, scaled},
 };
-use altrun_probe::preferences::{Font, Preferences};
+use altrun_probe::preferences::{Font, Preferences, WallpaperFraming};
 use std::{path::Path, ptr::null_mut, sync::mpsc};
 use windows_sys::Win32::{
     Foundation::*,
@@ -17,6 +17,11 @@ use windows_sys::Win32::{
 
 pub const READY: u32 = WM_APP + 2;
 type ResultImage = (skin::Request, Result<skin::Bitmap, String>);
+
+pub(super) struct FramingEdit {
+    pub(super) value: Option<WallpaperFraming>,
+    pub(super) drag: Option<POINT>,
+}
 
 pub struct Preview {
     result_dividers: ui::ResultDividers,
@@ -28,6 +33,7 @@ pub struct Preview {
     pub prefs: Preferences,
     pub selected: usize,
     pub input_colours: (u32, u32, u32),
+    pub(super) framing: Option<FramingEdit>,
 }
 
 impl Preview {
@@ -43,6 +49,7 @@ impl Preview {
             prefs,
             selected: 0,
             input_colours: (theme::surface(), theme::paper(), theme::text()),
+            framing: None,
         }
     }
 
@@ -62,11 +69,7 @@ impl Preview {
         if request == self.request {
             return;
         }
-        if let (Some(before), Some(after)) = (&self.request, &request)
-            && !before.same_tint(after)
-        {
-            self.bitmap = None;
-        }
+        self.bitmap = None;
         self.request = request.clone();
         let Some(request) = request else {
             self.bitmap = None;
@@ -162,10 +165,80 @@ impl Preview {
     }
 
     fn visible_rows(&self) -> i32 {
-        self.prefs.number("MaxRows").clamp(1, 5)
+        self.prefs
+            .number("MaxRows")
+            .clamp(1, if self.full_panel() { 50 } else { 5 })
+    }
+
+    pub(super) fn initial_framing(&self) -> Option<WallpaperFraming> {
+        let (panel, _, _) = self.geometry();
+        let bitmap = self.bitmap.as_ref()?;
+        Some(bitmap.initial_framing(panel.w, panel.h, &self.prefs.get("BGCrop")))
+    }
+
+    fn full_panel(&self) -> bool {
+        self.framing.is_some() || !self.prefs.get("BGFraming").is_empty()
+    }
+
+    fn canvas_size(&self) -> (i32, i32) {
+        let chrome = if self.prefs.flag("ShowCommandLine") { theme::BASE_HEIGHT } else { 70 };
+        (
+            self.prefs.number("FormWidth"),
+            chrome + self.visible_rows() * self.prefs.number("RowHeight"),
+        )
+    }
+
+    fn scale(&self) -> f64 {
+        if !self.full_panel() {
+            return 1.0;
+        }
+        let (width, height) = self.canvas_size();
+        (f64::from(PREVIEW.w - 32) / f64::from(width))
+            .min(f64::from(PREVIEW.h - 24) / f64::from(height))
+            .min(1.0)
+    }
+
+    fn units(&self, value: i32) -> i32 {
+        (f64::from(value) * self.scale()).round() as i32
+    }
+
+    pub(super) fn font_dpi(&self, dpi: i32) -> i32 {
+        self.units(dpi).max(16)
+    }
+
+    pub(super) fn list_top(&self, input: i32) -> i32 {
+        if self.full_panel() { self.units(theme::LIST_Y) } else { 39 + input }
+    }
+
+    fn footer_top(&self, input: i32, row: i32) -> i32 {
+        if self.full_panel() {
+            self.units(72 + self.visible_rows() * self.prefs.number("RowHeight"))
+        } else {
+            self.list_top(input) + self.visible_rows() * row
+        }
+    }
+
+    pub(super) fn input_box(&self) -> BoxRect {
+        let (bounds, height, _) = self.geometry();
+        let inset = self.units(9);
+        BoxRect::new(
+            bounds.x + inset,
+            bounds.y + self.units(if self.full_panel() { 29 } else { 35 }),
+            bounds.w - inset * 2,
+            height,
+        )
     }
 
     pub fn geometry(&self) -> (BoxRect, i32, i32) {
+        if self.full_panel() {
+            let (width, height) = self.canvas_size();
+            let (width, height) = (self.units(width), self.units(height));
+            return (
+                BoxRect::new((PREVIEW.w - width) / 2, (PREVIEW.h - height) / 2, width, height),
+                self.units(31),
+                self.units(self.prefs.number("RowHeight")),
+            );
+        }
         let width = self.prefs.number("FormWidth").clamp(240, PREVIEW.w - 32);
         let input = Font::parse(&self.prefs.get("KeywordFont")).map_or(17, |font| font.size_dip());
         let input_height = (input + 10).clamp(33, 54);
@@ -196,6 +269,7 @@ impl Preview {
         };
         let _palette = self.palette.enter();
         let (bounds, input_height, row_height) = self.geometry();
+        let input = self.input_box();
         let panel = bounds.pixels(dpi);
         let relative = |x, y, width, height| {
             let mut rect = BoxRect::new(bounds.x + x, bounds.y + y, width, height).pixels(dpi);
@@ -204,22 +278,26 @@ impl Preview {
         };
         let footer = if self.prefs.flag("ShowCommandLine") {
             relative(
-                9,
-                40 + input_height + self.visible_rows() * row_height,
-                bounds.w - 18,
-                24,
+                self.units(9),
+                self.footer_top(input_height, row_height) + 1,
+                bounds.w - self.units(18),
+                self.units(24),
             )
         } else {
             RECT::default()
         };
         bitmap.brush(
             skin::Layout::new(panel.right - panel.left, panel.bottom - panel.top, dpi).with_bands(
-                relative(9, 35, bounds.w - 18, input_height),
-                scaled(12, dpi),
+                relative(input.x - bounds.x, input.y - bounds.y, input.w, input.h),
+                scaled(self.units(12), dpi),
                 footer,
             ),
             &self.prefs.get("BGCrop"),
             self.prefs.number("BGStrength"),
+            self.framing.as_ref().map_or_else(
+                || WallpaperFraming::parse(&self.prefs.get("BGFraming")),
+                |edit| edit.value,
+            ),
         )
     }
 
@@ -302,30 +380,31 @@ impl Preview {
         }
         let selected = matches.get(self.selected).or_else(|| matches.first());
         let title = selected.map_or("ALTRunNext", |row| row.1);
+        let font_dpi = self.font_dpi(dpi);
         let draw_font = |key: &str, fallback| {
             Font::parse(&self.prefs.get(key)).ok().map_or_else(
-                || make_font(fallback, 400, "Microsoft YaHei UI", dpi),
-                |font| make_font(font.size_dip(), font.weight, &font.name, dpi),
+                || make_font(fallback, 400, "Microsoft YaHei UI", font_dpi),
+                |font| make_font(font.size_dip(), font.weight, &font.name, font_dpi),
             )
         };
         let title_font = draw_font("TitleFont", 14);
         let row_font = draw_font("ListFont", 14);
         let alias_font = Font::parse(&self.prefs.get("ListFont")).ok().map_or_else(
-            || make_font(14, 600, "Microsoft YaHei UI", dpi),
-            |font| make_font(font.size_dip(), font.weight.max(600), &font.name, dpi),
+            || make_font(14, 600, "Microsoft YaHei UI", font_dpi),
+            |font| make_font(font.size_dip(), font.weight.max(600), &font.name, font_dpi),
         );
-        let command_font = make_font(12, 400, "Consolas", dpi);
+        let command_font = make_font(12, 400, "Consolas", font_dpi);
         unsafe {
             let old = SelectObject(dc, title_font);
             ui::launcher_title(
                 dc,
-                area(12, 1, bounds.w - 24, 33),
+                area(self.units(12), self.units(1), bounds.w - self.units(24), self.units(33)),
                 &crate::localization::tr(title),
                 theme::font_colour(&self.prefs.get("TitleFont")),
-                dpi,
+                font_dpi,
             );
             SelectObject(dc, row_font);
-            let mut y = 39 + input_height;
+            let mut y = self.list_top(input_height);
             let list_height = self.visible_rows() * row_height;
             if wallpaper.is_null() {
                 ui::fill(dc, &area(9, y, bounds.w - 18, list_height), theme::paper());
@@ -390,20 +469,20 @@ impl Preview {
                 );
             }
             if self.prefs.flag("ShowCommandLine") {
-                let y = 39 + input_height + list_height;
+                let y = self.footer_top(input_height, row_height);
                 SelectObject(dc, command_font);
                 ui::fill(dc, &area(9, y, bounds.w - 18, 1), theme::divider());
                 if wallpaper.is_null() {
                     ui::fill(
                         dc,
-                        &area(9, y + 1, bounds.w - 18, 24),
+                        &area(9, y + 1, bounds.w - 18, self.units(24)),
                         theme::control_surface(),
                     );
                 }
                 if let Some((_, _, path)) = selected {
                     ui::line_text(
                         dc,
-                        area(16, y + 1, bounds.w - 32, 24),
+                        area(16, y + 1, bounds.w - 32, self.units(24)),
                         &format!("{}  {path}", crate::localization::tr("ui.command_label")),
                         theme::muted(),
                         0,

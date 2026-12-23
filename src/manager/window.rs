@@ -72,6 +72,10 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
     }
     match msg {
         WM_ERASEBKGND => 1,
+        WM_TIMER if w == CLEAR_INTAKE_STATUS => {
+            status("", false);
+            0
+        }
         WM_ACTIVATE => {
             unsafe {
                 InvalidateRect(GetDlgItem(hwnd, CAPTION_CLOSE as i32), std::ptr::null(), 1);

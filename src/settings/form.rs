@@ -220,6 +220,11 @@ pub(super) fn commit_fields(keys: &[&str]) {
             return;
         }
     }
+    if (keys.contains(&"BGCrop") || old.get("BGFileName") != prefs.get("BGFileName"))
+        && !old.get("BGFraming").is_empty()
+    {
+        let _ = prefs.set("BGFraming", "");
+    }
     for &key in keys {
         let index = spec_index(key);
         let spec = &SPECS[index];

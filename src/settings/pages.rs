@@ -8,6 +8,7 @@ pub(super) fn show_page(page: usize) {
         return;
     };
     let window = EDITOR.with(|c| c.borrow().as_ref().unwrap().hwnd);
+    framing::cancel(window);
     form::finish_edit(window);
     cancel_capture();
     let (window, tabs, title, sections, extras, preview, more_colors, dpi, height) =
@@ -67,6 +68,7 @@ pub(super) fn show_page(page: usize) {
         controls.extend(preview.map(|hwnd| (hwnd, showing_preview)));
         update_visibility(controls);
     }
+    framing::sync(window);
     if showing_preview {
         update_preview();
         align_preview();

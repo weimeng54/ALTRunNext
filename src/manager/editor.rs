@@ -22,6 +22,7 @@ pub(super) fn status(message: &str, error: bool) {
     let key = message;
     let message = crate::localization::tr(message);
     unsafe {
+        KillTimer(GetParent(hwnd), CLEAR_INTAKE_STATUS);
         if text(hwnd) != message {
             SetWindowTextW(hwnd, wide(&message).as_ptr());
         } else if color_changed {

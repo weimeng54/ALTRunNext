@@ -146,6 +146,22 @@ fn send_to_add_dialog_confirms_overwrite_before_saving_a_batch() {
     assert_eq!(entries[4].command, folder.to_str().unwrap());
     assert_eq!(entries[4].open_target, Some(OpenTarget::Path));
 
+    let pid = process.0.id();
+    let launcher = window("ALTRun.Native.PerformanceProbe", pid);
+    command(launcher, 18003);
+    let mut manager = std::ptr::null_mut();
+    wait(|| {
+        manager = window("ALTRun.Native.ShortcutManager", pid);
+        !manager.is_null() && unsafe { IsWindowVisible(manager) != 0 }
+    });
+    unsafe {
+        let status = GetDlgItem(manager, 2181);
+        assert!(!status.is_null());
+        assert!(text(status).is_empty());
+        command(manager, 2114);
+        wait(|| IsWindow(manager) == 0);
+    }
+
     let executable = root.join("Actual Program.exe");
     std::fs::copy(altrun_probe::safe_notepad_path().unwrap(), &executable).unwrap();
     let link = root.join("Different Shortcut.lnk");

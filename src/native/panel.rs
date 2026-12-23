@@ -451,6 +451,10 @@ pub(super) fn wallpaper(s: &State) -> HBRUSH {
         ),
         &s.preferences.get("BGCrop"),
         s.preferences.number("BGStrength"),
+        s.preferences
+            .values
+            .get("BGFraming")
+            .and_then(|value| altrun_probe::preferences::WallpaperFraming::parse(value)),
     )
 }
 

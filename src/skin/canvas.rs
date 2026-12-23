@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 
 //! A single cached pixel surface supplies both owner-drawn and native controls.
-use super::{Bitmap, cover};
+use super::{Bitmap, WallpaperFraming, cover};
 use crate::{theme, ui::scaled};
 use std::{cell::RefCell, ptr::null_mut};
 use windows_sys::Win32::{Foundation::*, Graphics::Gdi::*};
@@ -49,6 +49,7 @@ fn edges(r: RECT) -> [i32; 4] {
 pub(super) struct Style {
     layout: Layout,
     crop: &'static str,
+    framing: Option<WallpaperFraming>,
     strength: u32,
     dark: bool,
     input: u32,
@@ -57,7 +58,12 @@ pub(super) struct Style {
 }
 
 impl Style {
-    pub(super) fn new(layout: Layout, align: &str, strength: i32) -> Self {
+    pub(super) fn new(
+        layout: Layout,
+        align: &str,
+        strength: i32,
+        framing: Option<WallpaperFraming>,
+    ) -> Self {
         Self {
             layout,
             crop: match align {
@@ -65,6 +71,7 @@ impl Style {
                 "bottom" => "bottom",
                 _ => "center",
             },
+            framing,
             strength: strength.clamp(0, 100) as u32,
             dark: theme::is_dark(),
             input: rgb(theme::keyword()),
@@ -248,6 +255,20 @@ fn within([left, top, right, bottom]: [i32; 4], rad: i32, x: i32, y: i32) -> boo
     dx * dx + dy * dy <= rad * rad
 }
 
+fn projected_axis(
+    length: i32,
+    source: i32,
+    center: i32,
+    scale: f64,
+) -> impl Fn(i32) -> Option<usize> {
+    let start = f64::from(length) * f64::from(center) / f64::from(WallpaperFraming::UNIT)
+        - f64::from(source) * scale / 2.0;
+    move |pixel| {
+        let sample = (f64::from(pixel) + 0.5 - start) / scale;
+        (sample >= 0.0 && sample < f64::from(source)).then_some(sample as usize)
+    }
+}
+
 pub(super) fn compose(image: &Bitmap, style: Style) -> Option<Brush> {
     let Layout {
         width,
@@ -263,12 +284,25 @@ pub(super) fn compose(image: &Bitmap, style: Style) -> Option<Brush> {
     }
     let (src_x, src_y, src_w, src_h) =
         cover((image.width, image.height), (width, height), style.crop);
+    let projection = style.framing.map(|framing| {
+        let scale = (f64::from(width) / f64::from(image.width))
+            .max(f64::from(height) / f64::from(image.height))
+            * f64::from(framing.zoom)
+            / 100.0;
+        (
+            projected_axis(width, image.width, framing.x, scale),
+            projected_axis(height, image.height, framing.y, scale),
+        )
+    });
     let tint = rgb(image.tint);
     let edge = [line, line, width - line, height - line];
     let texture = style.strength * if style.dark { 128 } else { 103 } / 100;
     let steps = (0..width)
         .map(|x| {
-            let source = (src_x + x * src_w / width) as usize;
+            let source = projection.as_ref().map_or_else(
+                || Some((src_x + x * src_w / width) as usize),
+                |(column, _)| column(x),
+            );
             let edge = (x.min(width - 1 - x) * 512 / width).min(256);
             let matte = (x * ((MATTE - 1) * 256) as i32 / width) as usize;
             (source, edge, matte)
@@ -295,14 +329,19 @@ pub(super) fn compose(image: &Bitmap, style: Style) -> Option<Brush> {
         let pixels = std::slice::from_raw_parts_mut(bits.cast::<u32>(), (width * height) as usize);
         for (y, row) in pixels.chunks_exact_mut(width as usize).enumerate() {
             let y = y as i32;
-            let source_row = ((src_y + y * src_h / height) * image.width) as usize;
+            let source_row = projection.as_ref().map_or_else(
+                || Some((src_y + y * src_h / height) as usize),
+                |(_, row)| row(y),
+            );
             let dy = (y.min(height - 1 - y) * 512 / height).min(256);
             let my = (y * ((MATTE - 1) * 256) as i32 / height) as usize;
             let grid_top = my / 256 * MATTE;
             let grid_bottom = grid_top + MATTE;
             for (x, (result, &(source, dx, mx))) in row.iter_mut().zip(&steps).enumerate() {
                 let x = x as i32;
-                let ink = image.pixels[source_row + source];
+                let ink = source_row
+                    .zip(source)
+                    .map_or(0, |(y, x)| image.pixels[y * image.width as usize + x]);
                 let alpha = ink >> 24;
                 let backdrop = if alpha == 255 {
                     0

@@ -9,6 +9,9 @@ pub(super) fn handle_command(hwnd: HWND, w: WPARAM, l: LPARAM) -> LRESULT {
     if backup::busy() {
         return 0;
     }
+    if code == BN_CLICKED && framing::command(hwnd, id) {
+        return 0;
+    }
     if code == BN_CLICKED && matches!(id, CREATE_BACKUP | RESTORE_BACKUP) {
         backup::open(hwnd, id == RESTORE_BACKUP);
         return 0;
@@ -37,6 +40,7 @@ pub(super) fn handle_command(hwnd: HWND, w: WPARAM, l: LPARAM) -> LRESULT {
                 if background_image() == (id == SEGMENT + 4) {
                     return 0;
                 }
+                framing::cancel(hwnd);
                 SendMessageW(
                     field("ShowSkin").value,
                     BM_SETCHECK,
@@ -109,7 +113,7 @@ pub(super) fn handle_command(hwnd: HWND, w: WPARAM, l: LPARAM) -> LRESULT {
                 let count = s.preview.matches(&query).len();
                 let (panel, input_height, row_height) = s.preview.geometry();
                 let px = |n| scaled(n, s.dpi);
-                let top = panel.y + input_height + 39;
+                let top = panel.y + s.preview.list_top(input_height);
                 if cursor.x < px(panel.x + 9) || cursor.x >= px(panel.x + panel.w - 9) {
                     return false;
                 }
@@ -143,6 +147,9 @@ pub(super) fn handle_command(hwnd: HWND, w: WPARAM, l: LPARAM) -> LRESULT {
             code == EN_KILLFOCUS && form::edit_key(hwnd, l as HWND).is_some()
         };
         if changed && EDITOR.with(|c| c.borrow().as_ref().is_some_and(|s| !s.loading_form)) {
+            if spec.key == "BGCrop" {
+                framing::cancel(hwnd);
+            }
             if spec.key == "PlayPopupNotify" {
                 let checked = unsafe { SendMessageW(l as HWND, BM_GETCHECK, 0, 0) != 0 };
                 sync_sound_picker(checked);
@@ -153,6 +160,9 @@ pub(super) fn handle_command(hwnd: HWND, w: WPARAM, l: LPARAM) -> LRESULT {
     }
     if let Some(index) = id.checked_sub(PICK).filter(|index| *index < SPECS.len()) {
         let spec = &SPECS[index];
+        if spec.key == "BGFileName" {
+            framing::cancel(hwnd);
+        }
         stop_capture();
         if spec.key.ends_with("Color") {
             choose_colour(hwnd, spec.key);
@@ -193,6 +203,7 @@ pub(super) fn handle_command(hwnd: HWND, w: WPARAM, l: LPARAM) -> LRESULT {
     }
     match id {
         2311 => {
+            framing::cancel(hwnd);
             stop_capture();
             if crate::ui::dialogs::input::confirm(
                 hwnd,

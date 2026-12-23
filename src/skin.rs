@@ -3,6 +3,7 @@
 
 //! Optional image decoding lives entirely off the resident UI thread.
 use std::{cell::RefCell, ffi::c_void, path::PathBuf, ptr::null_mut};
+use altrun_probe::preferences::WallpaperFraming;
 use windows_sys::Win32::{
     Foundation::RECT,
     Graphics::Gdi::{HBRUSH, HDC},
@@ -18,9 +19,6 @@ pub struct Request {
 }
 
 impl Request {
-    pub fn same_tint(&self, other: &Self) -> bool {
-        self.tint == other.tint
-    }
     pub fn for_settings(
         prefs: &altrun_probe::preferences::Preferences,
         data: &std::path::Path,
@@ -72,15 +70,32 @@ fn cover(source: (i32, i32), destination: (i32, i32), position: &str) -> (i32, i
 }
 
 impl Bitmap {
+    pub(crate) fn initial_framing(&self, width: i32, height: i32, crop: &str) -> WallpaperFraming {
+        let (_, y, _, h) = cover((self.width, self.height), (width, height), crop);
+        WallpaperFraming {
+            x: WallpaperFraming::UNIT / 2,
+            y: (((f64::from(self.height) / 2.0 - f64::from(y)) / f64::from(h))
+                * f64::from(WallpaperFraming::UNIT)) as i32,
+            zoom: 100,
+        }
+        .clamped()
+    }
+
     pub fn draw_thumb(&self, dc: HDC, rect: RECT, strength: i32) {
         let layout = Layout::new(rect.right - rect.left, rect.bottom - rect.top, 96);
-        if let Some(brush) = canvas::compose(self, canvas::Style::new(layout, "center", strength)) {
+        if let Some(brush) = canvas::compose(self, canvas::Style::new(layout, "center", strength, None)) {
             fill_at(dc, rect, brush.handle(), rect.left, rect.top);
         }
     }
 
-    pub fn brush(&self, layout: Layout, position: &str, strength: i32) -> HBRUSH {
-        let style = canvas::Style::new(layout, position, strength);
+    pub fn brush(
+        &self,
+        layout: Layout,
+        position: &str,
+        strength: i32,
+        framing: Option<WallpaperFraming>,
+    ) -> HBRUSH {
+        let style = canvas::Style::new(layout, position, strength, framing);
         let mut cached = self.canvas.borrow_mut();
         if cached.as_ref().is_none_or(|(old, _)| *old != style) {
             *cached = canvas::compose(self, style).map(|brush| (style, brush));

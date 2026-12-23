@@ -83,6 +83,7 @@ pub(super) fn update_background_mode() {
     if page != 3 {
         return;
     }
+    framing::sync(window);
     let image = background_image();
     update_visibility(children.into_iter().filter_map(|child| {
         let id = unsafe { GetDlgCtrlID(child) } as usize;
@@ -169,17 +170,15 @@ pub(super) fn align_preview() {
             s.height - scaled(layout::FOOTER, s.dpi),
         )
     });
-    let (panel, input_height) = EDITOR.with(|c| {
+    let input = EDITOR.with(|c| {
         let state = c.borrow();
-        let preview = &state.as_ref().unwrap().preview;
-        let (bounds, input, _) = preview.geometry();
-        (bounds, input)
+        state.as_ref().unwrap().preview.input_box()
     });
     let px = |value| scaled(value, dpi);
-    let x = px(layout::PREVIEW.x + panel.x + 9);
-    let y = px(layout::PREVIEW.y + panel.y + 35);
-    let height = px(input_height);
-    let width = px(panel.w - 18);
+    let x = px(layout::PREVIEW.x + input.x);
+    let y = px(layout::PREVIEW.y + input.y);
+    let height = px(input.h);
+    let width = px(input.w);
     let top = (px(150) - y).max(0);
     let bottom = height.min(footer - y);
     let position = (x, y, width, height, top, bottom);
@@ -217,6 +216,10 @@ pub(super) fn align_preview() {
 
 pub(super) fn update_preview() {
     refresh_preview(false);
+}
+
+pub(super) fn update_framing_preview() {
+    refresh_preview(true);
 }
 
 pub(super) fn refresh_preview(force: bool) {
@@ -259,17 +262,20 @@ pub(super) fn refresh_preview(force: bool) {
     if matches!(page, 3 | 4) {
         align_preview();
     }
+    framing::sync(unsafe { GetParent(controls[1]) });
     unsafe {
         let key = prefs.get("KeywordFont");
-        let changed = EDITOR.with(|c| c.borrow().as_ref().unwrap().preview_font_key != key);
+        let font_dpi = EDITOR.with(|c| c.borrow().as_ref().unwrap().preview.font_dpi(dpi));
+        let signature = format!("{font_dpi}:{key}");
+        let changed = EDITOR.with(|c| c.borrow().as_ref().unwrap().preview_font_key != signature);
         if changed && let Ok(font) = altrun_probe::preferences::Font::parse(&key) {
-            let font = make_font(font.size_dip(), font.weight, &font.name, dpi);
+            let font = make_font(font.size_dip(), font.weight, &font.name, font_dpi);
             if !font.is_null() {
                 SendMessageW(controls[2], WM_SETFONT, font as usize, 1);
                 let old = EDITOR.with(|c| {
                     let mut state = c.borrow_mut();
                     let s = state.as_mut().unwrap();
-                    s.preview_font_key = key;
+                    s.preview_font_key = signature;
                     std::mem::replace(&mut s.preview_font, font)
                 });
                 if !old.is_null() {

@@ -3,8 +3,10 @@
 
 mod ini;
 mod schema;
+mod framing;
 
 pub use ini::SETTINGS_IMPORT_FORMAT_ERROR;
+pub use framing::WallpaperFraming;
 pub use schema::{DEFAULT_MENU_FONT, DEFAULT_POPUP_SOUND, Kind, SPECS, Spec};
 
 use std::collections::BTreeMap;
@@ -116,6 +118,9 @@ impl Preferences {
                     return Err("ui.select_a_valid_window_position".into());
                 }
                 if spec.key == "BGCrop" && !matches!(value, "top" | "center" | "bottom") {
+                    return Err("ui.select_a_valid_crop_alignment".into());
+                }
+                if spec.key == "BGFraming" && !value.is_empty() && WallpaperFraming::parse(value).is_none() {
                     return Err("ui.select_a_valid_crop_alignment".into());
                 }
                 if spec.key.ends_with("Color")

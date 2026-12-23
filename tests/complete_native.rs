@@ -279,13 +279,13 @@ fn launcher_wallpaper_reaches_controls_and_empty_rows() {
             assert!(textured(command_field, 5, 9, 2));
             assert_eq!(pixel(list, sample, row_height - 2), selected_pixel);
             if scale == "100" {
-                check_wallpaper_preview(hwnd, child.0.id(), theme);
+                check_wallpaper_preview(hwnd, child.0.id(), theme, &data);
             }
         }
     }
 }
 
-fn check_wallpaper_preview(launcher: HWND, pid: u32, theme: &str) {
+fn check_wallpaper_preview(launcher: HWND, pid: u32, theme: &str, data: &std::path::Path) {
     command(launcher, 18005);
     let mut settings = null_mut();
     wait(|| {
@@ -328,6 +328,36 @@ fn check_wallpaper_preview(launcher: HWND, pid: u32, theme: &str) {
         }
         ready
     });
+    unsafe {
+        let open = GetDlgItem(settings, 2370);
+        wait(|| IsWindowEnabled(open) != 0);
+        let slider = GetDlgItem(settings, 2371);
+        let ini = data.with_extension("settings.ini");
+        let original = std::fs::read(&ini).unwrap();
+        command(settings, 2370);
+        assert_ne!(IsWindowVisible(slider), 0);
+        SendMessageW(slider, TBM_SETPOS, 1, 55);
+        SendMessageW(settings, WM_HSCROLL, 0, slider as LPARAM);
+        command(settings, 2373);
+        assert_eq!(IsWindowVisible(slider), 0);
+        assert_eq!(std::fs::read(&ini).unwrap(), original);
+        command(settings, 2370);
+        SendMessageW(slider, TBM_SETPOS, 1, 55);
+        SendMessageW(settings, WM_HSCROLL, 0, slider as LPARAM);
+        let point = |x, y| ((y << 16) | x) as LPARAM;
+        SendMessageW(preview, WM_LBUTTONDOWN, 1, point(140, 80));
+        SendMessageW(preview, WM_MOUSEMOVE, 1, point(177, 80));
+        SendMessageW(preview, WM_LBUTTONUP, 0, point(177, 80));
+        native_snapshot::save(settings, &format!("wallpaper-framing-{theme}"));
+        command(settings, 2374);
+        wait(|| {
+            let text = std::fs::read_to_string(&ini).unwrap();
+            altrun_probe::preferences::Preferences::parse(&text).is_ok_and(|prefs| {
+                altrun_probe::preferences::WallpaperFraming::parse(&prefs.get("BGFraming"))
+                    .is_some_and(|framing| framing.zoom == 55 && framing.x > 5000)
+            })
+        });
+    }
 }
 
 fn click_tab_and_wait_for_pixels(hwnd: HWND, page: usize, field: &str, screenshot: &str) {

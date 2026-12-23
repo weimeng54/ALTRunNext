@@ -52,6 +52,7 @@ use appearance::{
     strength_label, toggle_extra_colors, update_background_mode, update_preview, update_visibility,
 };
 mod apply;
+mod framing;
 
 mod backup;
 mod layout;

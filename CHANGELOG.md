@@ -6,6 +6,16 @@
 
 ## [未发布 / Unreleased]
 
+### 新增 / Added
+
+- 可在外观设置中拖动和等比例缩放启动面板背景图，露出的区域用同一张图模糊补齐。\
+  Pan and scale the launcher wallpaper in Appearance settings. A blurred copy of the image fills exposed areas.
+
+### 修复 / Fixed
+
+- 通过资源管理器「发送到」添加启动项后，管理页底部不再残留上一次的成功提示。\
+  The shortcut manager no longer shows a stale success message after an item was added via File Explorer’s Send To menu.
+
 ## [1.0.5] - 2026-12-18
 
 ### 变更 / Changed

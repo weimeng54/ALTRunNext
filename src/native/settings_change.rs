@@ -107,7 +107,7 @@ fn update(hwnd: HWND, old: &Preferences, next: &Preferences) {
         "VerticalResultDividers",
         "HorizontalResultDividers",
     ]);
-    let skin = any(&["ShowSkin", "BGFileName", "BGStrength", "BGCrop"]);
+    let skin = any(&["ShowSkin", "BGFileName", "BGStrength", "BGCrop", "BGFraming"]);
     if colours {
         panel::refresh_colours();
     } else if skin {
@@ -115,6 +115,9 @@ fn update(hwnd: HWND, old: &Preferences, next: &Preferences) {
         panel::load_skin();
     }
     if colours || skin || fonts {
+        if skin {
+            panel::invalidate_result_frame();
+        }
         unsafe {
             RedrawWindow(
                 hwnd,

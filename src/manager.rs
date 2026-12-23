@@ -71,6 +71,8 @@ const TABLE_ROW_HEIGHT_PROP: &str = "ALTRun.TableRowHeight";
 
 const FOCUS: u32 = WM_APP + 1;
 const RESTORE_TABLE_SELECTION: u32 = WM_APP + 2;
+const CLEAR_INTAKE_STATUS: usize = 2180;
+const STATUS: usize = 2181;
 const PREPARE_BACKUP_RESTORE: u32 = WM_APP + 17;
 const RELOAD_ITEMS: u32 = WM_APP + 18;
 pub const UPDATED: u32 = WM_APP + 6;

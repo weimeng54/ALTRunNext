@@ -158,6 +158,7 @@ impl Preferences {
                 let section = if [
                     "FormWidth",
                     "BGFileName",
+                    "BGFraming",
                     "BGCrop",
                     "BGStrength",
                     "Lang",

@@ -173,4 +173,5 @@ pub const SPECS: &[Spec] = &[
         DEFAULT_MENU_FONT
     ),
     spec!("AutoHide", "ui.auto_hide", Bool, "0"),
+    spec!("BGFraming", "ui.adjust_wallpaper_framing", Text, ""),
 ];

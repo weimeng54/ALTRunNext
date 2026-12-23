@@ -259,7 +259,7 @@ pub(super) fn create(
             "",
             crate::ui::STATIC_CENTER_IMAGE,
             (112, FOOTER_TOP + 13, 600, 37),
-            0,
+            STATUS,
         );
 
         let delete = control(

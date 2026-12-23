@@ -219,7 +219,12 @@ pub(super) fn draw(item: &DRAWITEMSTRUCT) {
                 theme::control_surface()
             };
             let dpi = EDITOR.with(|c| c.borrow().as_ref().map_or(96, |s| s.dpi));
-            ui::button_on(item, matches!(id, 2314 | OPEN_RELEASES), background, dpi);
+            ui::button_on(
+                item,
+                matches!(id, 2314 | OPEN_RELEASES | framing::DONE),
+                background,
+                dpi,
+            );
         }
         return;
     }
@@ -490,6 +495,15 @@ pub(super) fn paint_settings(hwnd: HWND, dc: HDC) {
             }
         }
         if page == 3 {
+            if framing::active() {
+                ui::rounded(
+                    dc,
+                    BoxRect::new(layout::CONTENT, 515, 290, 98).pixels(dpi),
+                    px(16),
+                    theme::control_surface(),
+                    divider,
+                );
+            }
             for segment in [
                 BoxRect::new(226, 191, 266, 38),
                 BoxRect::new(226, 295, 266, 38),
