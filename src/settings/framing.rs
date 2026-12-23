@@ -108,7 +108,10 @@ fn repaint(hwnd: HWND) {
     super::appearance::refresh_preview(true);
     let dpi = EDITOR.with(|c| c.borrow().as_ref().unwrap().dpi);
     unsafe {
-        for bounds in [BoxRect::new(CARD.x, 467, CARD.w, CARD.y + CARD.h - 467), HINT] {
+        for bounds in [
+            BoxRect::new(CARD.x, 467, CARD.w, CARD.y + CARD.h - 467),
+            HINT,
+        ] {
             RedrawWindow(
                 hwnd,
                 &bounds.pixels(dpi),

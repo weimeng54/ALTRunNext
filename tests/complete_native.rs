@@ -222,10 +222,11 @@ fn launcher_wallpaper_reaches_controls_and_empty_rows() {
         ("light", "150"),
         ("light", "200"),
     ] {
+        let lang = if theme == "dark" { "zh-Hans" } else { "en" };
         std::fs::write(
             data.with_extension("settings.ini"),
             format!(
-                "[Config]\nTheme={theme}\nMaxRows=10\nShowSkin=1\nBGStrength=90\nBGFileName=fixture.bmp\n"
+                "[Config]\nLang={lang}\nTheme={theme}\nMaxRows=10\nShowSkin=1\nBGStrength=90\nBGFileName=fixture.bmp\n"
             ),
         )
         .unwrap();
@@ -371,7 +372,18 @@ fn check_wallpaper_preview(launcher: HWND, pid: u32, theme: &str, data: &std::pa
         command(settings, 2370);
         assert_ne!(IsWindowVisible(slider), 0);
         assert_ne!(IsWindowVisible(hint), 0);
-        assert!(!text(hint).is_empty());
+        let instruction = if theme == "dark" {
+            "在预览中拖动图片，调整放置位置。"
+        } else {
+            "Drag the image in the preview to position it."
+        };
+        assert_eq!(text(hint), instruction);
+        RedrawWindow(
+            settings,
+            std::ptr::null(),
+            null_mut(),
+            RDW_UPDATENOW | RDW_ALLCHILDREN,
+        );
         let zoom_bounds = bounds(zoom);
         let x = zoom_bounds.right - zoom_bounds.left - 6;
         let y = (zoom_bounds.bottom - zoom_bounds.top) / 2;

@@ -281,7 +281,7 @@ pub(super) fn draw(item: &DRAWITEMSTRUCT) {
                     item.rcItem,
                     &text(item.hwndItem),
                     theme::text(),
-                    DT_SINGLELINE | DT_VCENTER,
+                    0,
                 );
                 SelectObject(item.hDC, old);
             }
