@@ -120,6 +120,7 @@
     "ui.reset_wallpaper_framing": "구도 초기화",
     "ui.finish_wallpaper_framing": "완료",
     "ui.wallpaper_zoom": "확대/축소",
+    "ui.wallpaper_drag_hint": "미리 보기에서 이미지를 끌어 위치를 조정하세요.",
     "ui.baidu_search": "바이두 검색",
     "ui.bottom": "아래쪽",
     "ui.browse": "이미지 선택…",

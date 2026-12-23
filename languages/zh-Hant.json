@@ -120,6 +120,7 @@
     "ui.reset_wallpaper_framing": "重設構圖",
     "ui.finish_wallpaper_framing": "完成",
     "ui.wallpaper_zoom": "縮放",
+    "ui.wallpaper_drag_hint": "在預覽中拖曳圖片以調整位置。",
     "ui.baidu_search": "百度搜尋",
     "ui.bottom": "底端",
     "ui.browse": "選擇圖片…",

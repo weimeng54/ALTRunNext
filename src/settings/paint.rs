@@ -272,6 +272,19 @@ pub(super) fn draw(item: &DRAWITEMSTRUCT) {
                     RestoreDC(item.hDC, clip);
                 }
             }
+        } else if item.CtlID as usize == framing::ZOOM_LABEL {
+            ui::fill(item.hDC, &item.rcItem, theme::control_surface());
+            unsafe {
+                let old = SelectObject(item.hDC, s.font);
+                ui::line_text(
+                    item.hDC,
+                    item.rcItem,
+                    &text(item.hwndItem),
+                    theme::text(),
+                    DT_SINGLELINE | DT_VCENTER,
+                );
+                SelectObject(item.hDC, old);
+            }
         } else if item.CtlID as usize == STATUS
             || item.CtlID as usize == FIELD + spec_index("BGFileName")
         {
@@ -498,7 +511,7 @@ pub(super) fn paint_settings(hwnd: HWND, dc: HDC) {
             if framing::active() {
                 ui::rounded(
                     dc,
-                    BoxRect::new(layout::CONTENT, 515, 290, 98).pixels(dpi),
+                    framing::CARD.pixels(dpi),
                     px(16),
                     theme::control_surface(),
                     divider,

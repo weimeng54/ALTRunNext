@@ -120,6 +120,7 @@
     "ui.reset_wallpaper_framing": "Restablecer",
     "ui.finish_wallpaper_framing": "Listo",
     "ui.wallpaper_zoom": "Zoom",
+    "ui.wallpaper_drag_hint": "Arrastra la imagen en la vista previa para colocarla.",
     "ui.baidu_search": "Búsqueda de Baidu",
     "ui.bottom": "Abajo",
     "ui.browse": "Examinar…",

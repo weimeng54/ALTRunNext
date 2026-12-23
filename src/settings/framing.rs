@@ -9,8 +9,11 @@ pub(super) const ZOOM: usize = 2371;
 const RESET: usize = 2372;
 const CANCEL: usize = 2373;
 pub(super) const DONE: usize = 2374;
-const ZOOM_LABEL: usize = 2375;
-const EDIT_CONTROLS: [usize; 5] = [ZOOM, RESET, CANCEL, DONE, ZOOM_LABEL];
+pub(super) const ZOOM_LABEL: usize = 2375;
+pub(super) const DRAG_HINT: usize = 2376;
+const EDIT_CONTROLS: [usize; 6] = [ZOOM, RESET, CANCEL, DONE, ZOOM_LABEL, DRAG_HINT];
+const HINT: BoxRect = BoxRect::new(layout::RIGHT, 431, layout::PREVIEW.w, 23);
+pub(super) const CARD: BoxRect = BoxRect::new(layout::CONTENT, 515, 290, 104);
 
 pub(super) fn create(
     control: &impl Fn(&str, &str, u32, i32, i32, i32, i32, usize) -> HWND,
@@ -20,16 +23,16 @@ pub(super) fn create(
 ) {
     for (key, id, x, y, width) in [
         ("ui.adjust_wallpaper_framing", OPEN, 227, 477, 264),
-        ("ui.reset_wallpaper_framing", RESET, 227, 570, 99),
-        ("ui.cancel", CANCEL, 334, 570, 75),
-        ("ui.finish_wallpaper_framing", DONE, 417, 570, 74),
+        ("ui.reset_wallpaper_framing", RESET, 227, 576, 99),
+        ("ui.cancel", CANCEL, 334, 576, 75),
+        ("ui.finish_wallpaper_framing", DONE, 417, 576, 74),
     ] {
         control("BUTTON", key, WS_TABSTOP, x, y, width, 33, id);
     }
     control(
         "STATIC",
         "ui.wallpaper_zoom",
-        0,
+        OWNER_STATIC,
         229,
         525,
         253,
@@ -41,10 +44,20 @@ pub(super) fn create(
         "ui.wallpaper_zoom",
         WS_TABSTOP | TBS_NOTICKS,
         229,
-        545,
+        549,
         260,
         23,
         ZOOM,
+    );
+    control(
+        "STATIC",
+        "ui.wallpaper_drag_hint",
+        0,
+        HINT.x,
+        HINT.y,
+        HINT.w,
+        HINT.h,
+        DRAG_HINT,
     );
     ui::style_slider(slider, dpi);
     unsafe {
@@ -95,12 +108,14 @@ fn repaint(hwnd: HWND) {
     super::appearance::refresh_preview(true);
     let dpi = EDITOR.with(|c| c.borrow().as_ref().unwrap().dpi);
     unsafe {
-        RedrawWindow(
-            hwnd,
-            &BoxRect::new(214, 467, 290, 148).pixels(dpi),
-            null_mut(),
-            RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_NOERASE,
-        );
+        for bounds in [BoxRect::new(CARD.x, 467, CARD.w, CARD.y + CARD.h - 467), HINT] {
+            RedrawWindow(
+                hwnd,
+                &bounds.pixels(dpi),
+                null_mut(),
+                RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_NOERASE,
+            );
+        }
     }
 }
 
@@ -205,7 +220,10 @@ fn set_slider(hwnd: HWND, zoom: i32) {
 fn update_zoom_label(hwnd: HWND, zoom: i32) {
     let label = unsafe { GetDlgItem(hwnd, ZOOM_LABEL as i32) };
     let value = move || format!("{}  {zoom}%", localization::tr("ui.wallpaper_zoom"));
-    unsafe { SetWindowTextW(label, wide(&value()).as_ptr()) };
+    unsafe {
+        SetWindowTextW(label, wide(&value()).as_ptr());
+        InvalidateRect(label, std::ptr::null(), 0);
+    }
     ui::language::dynamic_caption(label, value);
 }
 

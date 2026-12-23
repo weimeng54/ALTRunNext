@@ -174,7 +174,9 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
                             theme::accent()
                         } else if disabled {
                             theme::disabled_text()
-                        } else if l as HWND == s.status || filename || control_id == ABOUT_SECONDARY
+                        } else if l as HWND == s.status
+                            || filename
+                            || matches!(control_id, ABOUT_SECONDARY | framing::DRAG_HINT)
                         {
                             theme::muted()
                         } else {

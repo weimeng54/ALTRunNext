@@ -363,14 +363,29 @@ fn check_wallpaper_preview(launcher: HWND, pid: u32, theme: &str, data: &std::pa
         let open = GetDlgItem(settings, 2370);
         wait(|| IsWindowEnabled(open) != 0);
         let slider = GetDlgItem(settings, 2371);
+        let zoom = GetDlgItem(settings, 2375);
+        let hint = GetDlgItem(settings, 2376);
         let ini = data.with_extension("settings.ini");
         let original = std::fs::read(&ini).unwrap();
+        assert_eq!(IsWindowVisible(hint), 0);
         command(settings, 2370);
         assert_ne!(IsWindowVisible(slider), 0);
+        assert_ne!(IsWindowVisible(hint), 0);
+        assert!(!text(hint).is_empty());
+        let zoom_bounds = bounds(zoom);
+        let x = zoom_bounds.right - zoom_bounds.left - 6;
+        let y = (zoom_bounds.bottom - zoom_bounds.top) / 2;
+        let marker = 0x00fe01f7;
+        let dc = GetWindowDC(zoom);
+        assert_eq!(SetPixel(dc, x, y, marker), marker);
+        ReleaseDC(zoom, dc);
         SendMessageW(slider, TBM_SETPOS, 1, 55);
         SendMessageW(settings, WM_HSCROLL, 0, slider as LPARAM);
+        wait(|| pixel(zoom, x, y) != marker);
+        assert!(text(zoom).ends_with("55%"));
         command(settings, 2373);
         assert_eq!(IsWindowVisible(slider), 0);
+        assert_eq!(IsWindowVisible(hint), 0);
         assert_eq!(std::fs::read(&ini).unwrap(), original);
         command(settings, 2370);
         SendMessageW(slider, TBM_SETPOS, 1, 55);
@@ -381,6 +396,7 @@ fn check_wallpaper_preview(launcher: HWND, pid: u32, theme: &str, data: &std::pa
         SendMessageW(preview, WM_LBUTTONUP, 0, point(177, 80));
         native_snapshot::save(settings, &format!("wallpaper-framing-{theme}"));
         command(settings, 2374);
+        assert_eq!(IsWindowVisible(hint), 0);
         wait(|| {
             let text = std::fs::read_to_string(&ini).unwrap();
             altrun_probe::preferences::Preferences::parse(&text).is_ok_and(|prefs| {
