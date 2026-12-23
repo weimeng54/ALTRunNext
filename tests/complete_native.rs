@@ -177,6 +177,13 @@ fn launcher_is_revealed(hwnd: HWND) -> bool {
     }
 }
 
+fn wallpaper_samples(list: HWND) -> [u32; 3] {
+    let rect = bounds(list);
+    let width = rect.right - rect.left;
+    let y = (rect.bottom - rect.top) * 3 / 4;
+    [2, 5, 8].map(|part| pixel(list, width * part / 10, y))
+}
+
 fn launcher_wallpaper_reaches_controls_and_empty_rows() {
     let root = std::env::current_dir()
         .unwrap()
@@ -234,6 +241,7 @@ fn launcher_wallpaper_reaches_controls_and_empty_rows() {
             hwnd = window("ALTRun.Native.PerformanceProbe", child.0.id());
             !hwnd.is_null() && unsafe { IsWindowVisible(hwnd) != 0 }
         });
+        let mut saved_samples = None;
         unsafe {
             let list = GetDlgItem(hwnd, 1002);
             let edit = GetDlgItem(hwnd, 1001);
@@ -279,8 +287,31 @@ fn launcher_wallpaper_reaches_controls_and_empty_rows() {
             assert!(textured(command_field, 5, 9, 2));
             assert_eq!(pixel(list, sample, row_height - 2), selected_pixel);
             if scale == "100" {
+                let before = wallpaper_samples(list);
                 check_wallpaper_preview(hwnd, child.0.id(), theme, &data);
+                if theme == "dark" {
+                    command(hwnd, 18012);
+                    wait(|| launcher_is_revealed(hwnd) && list_surface());
+                    wait(|| wallpaper_samples(list) != before);
+                    saved_samples = Some(wallpaper_samples(list));
+                }
             }
+        }
+        drop(child);
+        if let Some(expected) = saved_samples {
+            let restarted = Running(
+                Command::new(&exe)
+                    .args(["--show", "--safe-mode", "--ui-scale", scale, "--data"])
+                    .arg(&data)
+                    .spawn()
+                    .unwrap(),
+            );
+            wait(|| {
+                let panel = window("ALTRun.Native.PerformanceProbe", restarted.0.id());
+                !panel.is_null()
+                    && launcher_is_revealed(panel)
+                    && wallpaper_samples(unsafe { GetDlgItem(panel, 1002) }) == expected
+            });
         }
     }
 }
@@ -357,6 +388,8 @@ fn check_wallpaper_preview(launcher: HWND, pid: u32, theme: &str, data: &std::pa
                     .is_some_and(|framing| framing.zoom == 55 && framing.x > 5000)
             })
         });
+        command(settings, 2314);
+        wait(|| IsWindow(settings) == 0);
     }
 }
 

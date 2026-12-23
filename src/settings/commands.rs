@@ -13,6 +13,7 @@ pub(super) fn handle_command(hwnd: HWND, w: WPARAM, l: LPARAM) -> LRESULT {
         return 0;
     }
     if code == BN_CLICKED && matches!(id, CREATE_BACKUP | RESTORE_BACKUP) {
+        framing::cancel(hwnd);
         backup::open(hwnd, id == RESTORE_BACKUP);
         return 0;
     }

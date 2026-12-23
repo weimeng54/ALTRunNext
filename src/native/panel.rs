@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 
 use super::*;
+use crate::ui::geometry::launcher_limits;
 
 mod reopen_frame;
 pub(super) use reopen_frame::invalidate as invalidate_result_frame;
@@ -217,7 +218,7 @@ pub(super) fn render_results(reset_scroll: bool) {
         )
     });
     let row_pixels = scaled(row, dpi).max(1);
-    let (width, max_rows) = ui::geometry::launcher_limits(hwnd, dpi, width, row, max_rows);
+    let (width, max_rows) = launcher_limits(hwnd, dpi, width, row, max_rows);
     let layout = PanelLayout {
         width,
         row,

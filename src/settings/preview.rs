@@ -190,11 +190,12 @@ impl Preview {
 
     fn full_panel(&self) -> bool {
         self.framing.is_some()
-            || self
-                .prefs
-                .values
-                .get("BGFraming")
-                .is_some_and(|value| !value.is_empty())
+            || (self.prefs.flag("ShowSkin")
+                && self
+                    .prefs
+                    .values
+                    .get("BGFraming")
+                    .is_some_and(|value| !value.is_empty()))
     }
 
     fn canvas_size(&self) -> (i32, i32) {
@@ -478,12 +479,7 @@ impl Preview {
                     if row_height > pad * 2 {
                         ui::fill(
                             dc,
-                            &area(
-                                inset,
-                                y + pad,
-                                self.units(3).max(1),
-                                row_height - pad * 2,
-                            ),
+                            &area(inset, y + pad, self.units(3).max(1), row_height - pad * 2),
                             theme::accent(),
                         );
                     }

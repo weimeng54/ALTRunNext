@@ -499,6 +499,7 @@ mod tests {
         let mut prefs = Preferences::default();
         prefs.set("AutoRun", "1").unwrap();
         prefs.set("BGFileName", "image.png").unwrap();
+        prefs.set("BGFraming", "7600,5000,65").unwrap();
         prefs.set("PopupFileName", "sound.wav").unwrap();
         fs::write(original.with_extension("settings.ini"), prefs.text()).unwrap();
         fs::write(original.with_file_name("image.png"), b"image").unwrap();
@@ -521,6 +522,7 @@ mod tests {
         assert!(!restored.settings.flag("AutoRun"));
         assert!(restored.settings.flag("AddToSendTo"));
         assert_eq!(restored.background.as_deref(), Some(&b"image"[..]));
+        assert_eq!(restored.settings.get("BGFraming"), "7600,5000,65");
         assert_eq!(restored.sound.as_deref(), Some(&b"sound"[..]));
         assert_eq!(
             Usage::parse(&library::decode(&restored.history).unwrap()).unwrap(),
