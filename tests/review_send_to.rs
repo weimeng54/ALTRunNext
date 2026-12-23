@@ -155,7 +155,7 @@ fn send_to_add_dialog_confirms_overwrite_before_saving_a_batch() {
         !manager.is_null() && unsafe { IsWindowVisible(manager) != 0 }
     });
     unsafe {
-        let status = GetDlgItem(manager, 2181);
+        let status = GetDlgItem(manager, 2199);
         assert!(!status.is_null());
         assert!(text(status).is_empty());
         command(manager, 2114);
@@ -365,6 +365,24 @@ fn send_to_add_dialog_confirms_overwrite_before_saving_a_batch() {
             SendMessageW(GetDlgItem(manager, 2101), LVM_GETITEMCOUNT, 0, 0),
             6
         );
+    }
+    let visible_fixture = root.join("Transient status fixture.txt");
+    std::fs::write(&visible_fixture, "fixture").unwrap();
+    command(launcher, 18003);
+    wait(|| {
+        manager = window("ALTRun.Native.ShortcutManager", pid);
+        !manager.is_null() && unsafe { IsWindowVisible(manager) != 0 }
+    });
+    send_to(&exe, &data, &[&visible_fixture]);
+    wait(|| {
+        dialog = window("ALTRun.Native.AddShortcut", pid);
+        !dialog.is_null() && unsafe { IsWindowVisible(dialog) != 0 }
+    });
+    command(dialog, 1);
+    unsafe {
+        let status = GetDlgItem(manager, 2199);
+        assert_eq!(text(status), "已添加启动项。");
+        wait(|| text(status).is_empty());
     }
     drop(process);
     check_overwrite_layout(&exe, &root, &file);

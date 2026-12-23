@@ -226,9 +226,10 @@ fn save_additions(hwnd: HWND, additions: &[Entry]) -> Result<(), (usize, String)
     } else {
         "ui.shortcut_added"
     };
-    if unsafe { IsWindowVisible(hwnd) } != 0 {
+    let manager = unsafe { GetWindow(hwnd, GW_OWNER) };
+    if unsafe { IsWindowVisible(manager) } != 0 {
         status(status_key, false);
-        unsafe { SetTimer(hwnd, CLEAR_INTAKE_STATUS, 3000, None) };
+        unsafe { SetTimer(manager, CLEAR_INTAKE_STATUS, 3000, None) };
     }
     Ok(())
 }
