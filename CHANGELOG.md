@@ -6,10 +6,12 @@
 
 ## [未发布 / Unreleased]
 
+## [1.0.6] - 2026-12-23
+
 ### 新增 / Added
 
-- 可在外观设置中拖动和等比例缩放启动面板背景图，露出的区域用同一张图模糊补齐。\
-  Pan and scale the launcher wallpaper in Appearance settings. A blurred copy of the image fills exposed areas.
+- 可在外观设置的预览中拖动和等比例缩放启动面板背景图，露出的区域用同一张图模糊补齐。\
+  Drag and scale the launcher wallpaper in the Appearance preview. A blurred copy of the image fills exposed areas.
 
 ### 修复 / Fixed
 
@@ -303,7 +305,8 @@
 - 首次启动跟随 Windows 显示语言。内置英文和简体中文，便携包附带日语、韩语、法语、德语和西班牙语，并支持外置语言包。\
   The app follows the Windows display language on first launch. English and Simplified Chinese are built in. The portable ZIP includes Japanese, Korean, French, German, and Spanish, and the app supports external language packs.
 
-[未发布 / Unreleased]: https://github.com/weimeng54/ALTRunNext/compare/v1.0.5...main
+[未发布 / Unreleased]: https://github.com/weimeng54/ALTRunNext/compare/v1.0.6...main
+[1.0.6]: https://github.com/weimeng54/ALTRunNext/compare/v1.0.5...v1.0.6
 [1.0.5]: https://github.com/weimeng54/ALTRunNext/compare/v1.0.4...v1.0.5
 [1.0.4]: https://github.com/weimeng54/ALTRunNext/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/weimeng54/ALTRunNext/compare/v1.0.2...v1.0.3
