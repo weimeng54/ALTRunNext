@@ -107,7 +107,13 @@ fn update(hwnd: HWND, old: &Preferences, next: &Preferences) {
         "VerticalResultDividers",
         "HorizontalResultDividers",
     ]);
-    let skin = any(&["ShowSkin", "BGFileName", "BGStrength", "BGCrop", "BGFraming"]);
+    let skin = any(&[
+        "ShowSkin",
+        "BGFileName",
+        "BGStrength",
+        "BGCrop",
+        "BGFraming",
+    ]);
     if colours {
         panel::refresh_colours();
     } else if skin {

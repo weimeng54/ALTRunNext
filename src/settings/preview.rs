@@ -34,11 +34,13 @@ pub struct Preview {
     pub selected: usize,
     pub input_colours: (u32, u32, u32),
     pub(super) framing: Option<FramingEdit>,
+    canvas_limits: (i32, i32),
 }
 
 impl Preview {
     pub fn new(prefs: Preferences) -> Self {
         let (sender, results) = mpsc::channel();
+        let canvas_limits = (prefs.number("FormWidth"), prefs.number("MaxRows"));
         Self {
             palette: theme::Snapshot::capture(),
             result_dividers: ui::ResultDividers::from_preferences(&prefs),
@@ -50,6 +52,7 @@ impl Preview {
             selected: 0,
             input_colours: (theme::surface(), theme::paper(), theme::text()),
             framing: None,
+            canvas_limits,
         }
     }
 
@@ -65,6 +68,13 @@ impl Preview {
         let request = skin::Request::for_settings(&prefs, data, theme::surface());
         previous.install();
         self.result_dividers = ui::ResultDividers::from_preferences(&prefs);
+        self.canvas_limits = ui::geometry::launcher_limits(
+            hwnd,
+            ui::geometry::window_dpi(hwnd),
+            prefs.number("FormWidth"),
+            prefs.number("RowHeight"),
+            prefs.number("MaxRows"),
+        );
         self.prefs = prefs;
         if request == self.request {
             return;
@@ -165,9 +175,11 @@ impl Preview {
     }
 
     fn visible_rows(&self) -> i32 {
-        self.prefs
-            .number("MaxRows")
-            .clamp(1, if self.full_panel() { 50 } else { 5 })
+        if self.full_panel() {
+            self.canvas_limits.1
+        } else {
+            self.prefs.number("MaxRows").clamp(1, 5)
+        }
     }
 
     pub(super) fn initial_framing(&self) -> Option<WallpaperFraming> {
@@ -177,13 +189,22 @@ impl Preview {
     }
 
     fn full_panel(&self) -> bool {
-        self.framing.is_some() || !self.prefs.get("BGFraming").is_empty()
+        self.framing.is_some()
+            || self
+                .prefs
+                .values
+                .get("BGFraming")
+                .is_some_and(|value| !value.is_empty())
     }
 
     fn canvas_size(&self) -> (i32, i32) {
-        let chrome = if self.prefs.flag("ShowCommandLine") { theme::BASE_HEIGHT } else { 70 };
+        let chrome = if self.prefs.flag("ShowCommandLine") {
+            theme::BASE_HEIGHT
+        } else {
+            70
+        };
         (
-            self.prefs.number("FormWidth"),
+            self.canvas_limits.0,
             chrome + self.visible_rows() * self.prefs.number("RowHeight"),
         )
     }
@@ -207,7 +228,11 @@ impl Preview {
     }
 
     pub(super) fn list_top(&self, input: i32) -> i32 {
-        if self.full_panel() { self.units(theme::LIST_Y) } else { 39 + input }
+        if self.full_panel() {
+            self.units(theme::LIST_Y)
+        } else {
+            39 + input
+        }
     }
 
     fn footer_top(&self, input: i32, row: i32) -> i32 {
@@ -234,7 +259,12 @@ impl Preview {
             let (width, height) = self.canvas_size();
             let (width, height) = (self.units(width), self.units(height));
             return (
-                BoxRect::new((PREVIEW.w - width) / 2, (PREVIEW.h - height) / 2, width, height),
+                BoxRect::new(
+                    (PREVIEW.w - width) / 2,
+                    (PREVIEW.h - height) / 2,
+                    width,
+                    height,
+                ),
                 self.units(31),
                 self.units(self.prefs.number("RowHeight")),
             );
@@ -381,6 +411,14 @@ impl Preview {
         let selected = matches.get(self.selected).or_else(|| matches.first());
         let title = selected.map_or("ALTRunNext", |row| row.1);
         let font_dpi = self.font_dpi(dpi);
+        let full = self.full_panel();
+        let inset = self.units(if full { 8 } else { 9 });
+        let alias_left = self.units(if full { 42 } else { 43 });
+        let name_left = if full {
+            self.units(158)
+        } else {
+            43 + (bounds.w - 68) * 3 / 7
+        };
         let draw_font = |key: &str, fallback| {
             Font::parse(&self.prefs.get(key)).ok().map_or_else(
                 || make_font(fallback, 400, "Microsoft YaHei UI", font_dpi),
@@ -398,7 +436,12 @@ impl Preview {
             let old = SelectObject(dc, title_font);
             ui::launcher_title(
                 dc,
-                area(self.units(12), self.units(1), bounds.w - self.units(24), self.units(33)),
+                area(
+                    self.units(12),
+                    self.units(1),
+                    bounds.w - self.units(24),
+                    self.units(33),
+                ),
                 &crate::localization::tr(title),
                 theme::font_colour(&self.prefs.get("TitleFont")),
                 font_dpi,
@@ -407,11 +450,15 @@ impl Preview {
             let mut y = self.list_top(input_height);
             let list_height = self.visible_rows() * row_height;
             if wallpaper.is_null() {
-                ui::fill(dc, &area(9, y, bounds.w - 18, list_height), theme::paper());
+                ui::fill(
+                    dc,
+                    &area(inset, y, bounds.w - inset * 2, list_height),
+                    theme::paper(),
+                );
             }
             for (i, (alias, name, _)) in matches.iter().enumerate() {
                 let active = selected.is_some_and(|row| row.0 == *alias);
-                let row = area(9, y, bounds.w - 18, row_height);
+                let row = area(inset, y, bounds.w - inset * 2, row_height);
                 if active && (wallpaper.is_null() || !skin::highlight_selection(dc, row)) {
                     ui::fill(dc, &row, theme::selection());
                 }
@@ -419,19 +466,31 @@ impl Preview {
                     dc,
                     row,
                     [
-                        area(39, y, 0, 0).left,
-                        area(39 + (bounds.w - 68) * 3 / 7, y, 0, 0).left,
+                        area(self.units(if full { 38 } else { 39 }), y, 0, 0).left,
+                        area(name_left - self.units(4), y, 0, 0).left,
                     ],
                     dpi,
                     active,
                     i + 1 < matches.len(),
                 );
                 if active {
-                    ui::fill(dc, &area(9, y + 4, 3, row_height - 8), theme::accent());
+                    let pad = self.units(4).max(1);
+                    if row_height > pad * 2 {
+                        ui::fill(
+                            dc,
+                            &area(
+                                inset,
+                                y + pad,
+                                self.units(3).max(1),
+                                row_height - pad * 2,
+                            ),
+                            theme::accent(),
+                        );
+                    }
                 }
                 ui::line_text(
                     dc,
-                    area(16, y, 19, row_height),
+                    area(self.units(16), y, self.units(19), row_height),
                     &(i + 1).to_string(),
                     theme::row_ink(active, theme::muted()),
                     0,
@@ -439,7 +498,7 @@ impl Preview {
                 SelectObject(dc, alias_font);
                 ui::line_text(
                     dc,
-                    area(43, y, (bounds.w - 68) * 3 / 7, row_height),
+                    area(alias_left, y, name_left - alias_left, row_height),
                     alias,
                     theme::row_ink(active, theme::font_colour(&self.prefs.get("ListFont"))),
                     0,
@@ -448,9 +507,9 @@ impl Preview {
                 ui::line_text(
                     dc,
                     area(
-                        43 + (bounds.w - 68) * 3 / 7,
+                        name_left,
                         y,
-                        (bounds.w - 68) * 4 / 7,
+                        (bounds.w - name_left - self.units(25)).max(1),
                         row_height,
                     ),
                     &crate::localization::tr(name),

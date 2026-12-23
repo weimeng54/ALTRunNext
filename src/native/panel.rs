@@ -206,7 +206,7 @@ pub(super) fn render_results(reset_scroll: bool) {
         let s = s.as_ref().unwrap();
         (s.hwnd, s.dpi, s.hits.len())
     });
-    let (mut width, row, mut max_rows, show_command) = STATE.with(|c| {
+    let (width, row, max_rows, show_command) = STATE.with(|c| {
         let s = c.borrow();
         let s = s.as_ref().unwrap();
         (
@@ -217,21 +217,7 @@ pub(super) fn render_results(reset_scroll: bool) {
         )
     });
     let row_pixels = scaled(row, dpi).max(1);
-    unsafe {
-        let mut monitor: MONITORINFO = zeroed();
-        monitor.cbSize = std::mem::size_of_val(&monitor) as u32;
-        if GetMonitorInfoW(
-            MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST),
-            &mut monitor,
-        ) != 0
-        {
-            width =
-                width.min(((monitor.rcWork.right - monitor.rcWork.left) * 96 / dpi - 2).max(160));
-            let available =
-                monitor.rcWork.bottom - monitor.rcWork.top - scaled(theme::BASE_HEIGHT, dpi);
-            max_rows = max_rows.min((available / row_pixels).max(1));
-        }
-    }
+    let (width, max_rows) = ui::geometry::launcher_limits(hwnd, dpi, width, row, max_rows);
     let layout = PanelLayout {
         width,
         row,

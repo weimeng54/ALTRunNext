@@ -378,3 +378,17 @@ pub(super) fn compose(image: &Bitmap, style: Style) -> Option<Brush> {
         (!brush.is_null()).then_some(Brush(brush as usize))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::projected_axis;
+
+    #[test]
+    fn a_shrunken_image_on_the_right_leaves_room_for_the_blurred_background() {
+        let column = projected_axis(400, 400, 7500, 0.5);
+        assert_eq!(column(100), None);
+        assert_eq!(column(199), None);
+        assert_eq!(column(200), Some(1));
+        assert_eq!(column(300), Some(201));
+    }
+}

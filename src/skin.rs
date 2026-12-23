@@ -2,8 +2,8 @@
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 
 //! Optional image decoding lives entirely off the resident UI thread.
-use std::{cell::RefCell, ffi::c_void, path::PathBuf, ptr::null_mut};
 use altrun_probe::preferences::WallpaperFraming;
+use std::{cell::RefCell, ffi::c_void, path::PathBuf, ptr::null_mut};
 use windows_sys::Win32::{
     Foundation::RECT,
     Graphics::Gdi::{HBRUSH, HDC},
@@ -83,7 +83,9 @@ impl Bitmap {
 
     pub fn draw_thumb(&self, dc: HDC, rect: RECT, strength: i32) {
         let layout = Layout::new(rect.right - rect.left, rect.bottom - rect.top, 96);
-        if let Some(brush) = canvas::compose(self, canvas::Style::new(layout, "center", strength, None)) {
+        if let Some(brush) =
+            canvas::compose(self, canvas::Style::new(layout, "center", strength, None))
+        {
             fill_at(dc, rect, brush.handle(), rect.left, rect.top);
         }
     }

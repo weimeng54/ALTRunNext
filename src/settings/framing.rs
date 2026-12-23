@@ -26,19 +26,51 @@ pub(super) fn create(
     ] {
         control("BUTTON", key, WS_TABSTOP, x, y, width, 33, id);
     }
-    control("STATIC", "ui.wallpaper_zoom", 0, 229, 525, 253, 22, ZOOM_LABEL);
-    let slider = control("msctls_trackbar32", "ui.wallpaper_zoom", WS_TABSTOP | TBS_NOTICKS, 229, 545, 260, 23, ZOOM);
+    control(
+        "STATIC",
+        "ui.wallpaper_zoom",
+        0,
+        229,
+        525,
+        253,
+        22,
+        ZOOM_LABEL,
+    );
+    let slider = control(
+        "msctls_trackbar32",
+        "ui.wallpaper_zoom",
+        WS_TABSTOP | TBS_NOTICKS,
+        229,
+        545,
+        260,
+        23,
+        ZOOM,
+    );
     ui::style_slider(slider, dpi);
     unsafe {
-        SendMessageW(slider, TBM_SETRANGEMIN, 0, WallpaperFraming::MIN_ZOOM as LPARAM);
-        SendMessageW(slider, TBM_SETRANGEMAX, 0, WallpaperFraming::MAX_ZOOM as LPARAM);
+        SendMessageW(
+            slider,
+            TBM_SETRANGEMIN,
+            0,
+            WallpaperFraming::MIN_ZOOM as LPARAM,
+        );
+        SendMessageW(
+            slider,
+            TBM_SETRANGEMAX,
+            0,
+            WallpaperFraming::MAX_ZOOM as LPARAM,
+        );
         SetWindowSubclass(canvas, Some(canvas_proc), 1, 0);
         SetWindowSubclass(query, Some(canvas_proc), 71, 0);
     }
 }
 
 pub(super) fn active() -> bool {
-    EDITOR.with(|c| c.borrow().as_ref().is_some_and(|s| s.preview.framing.is_some()))
+    EDITOR.with(|c| {
+        c.borrow()
+            .as_ref()
+            .is_some_and(|s| s.preview.framing.is_some())
+    })
 }
 
 pub(super) fn sync(hwnd: HWND) {
@@ -52,14 +84,15 @@ pub(super) fn sync(hwnd: HWND) {
     unsafe {
         let open = GetDlgItem(hwnd, OPEN as i32);
         EnableWindow(open, i32::from(loaded && !editing));
-        update_visibility(std::iter::once((open, show)).chain(
-            EDIT_CONTROLS.map(|id| (GetDlgItem(hwnd, id as i32), editing)),
-        ));
+        update_visibility(
+            std::iter::once((open, show))
+                .chain(EDIT_CONTROLS.map(|id| (GetDlgItem(hwnd, id as i32), editing))),
+        );
     }
 }
 
 fn repaint(hwnd: HWND) {
-    super::appearance::update_framing_preview();
+    super::appearance::refresh_preview(true);
     let dpi = EDITOR.with(|c| c.borrow().as_ref().unwrap().dpi);
     unsafe {
         RedrawWindow(
@@ -117,7 +150,14 @@ pub(super) fn command(hwnd: HWND, id: usize) -> bool {
         }
         RESET if active() => {
             EDITOR.with(|c| {
-                c.borrow_mut().as_mut().unwrap().preview.framing.as_mut().unwrap().value = None;
+                c.borrow_mut()
+                    .as_mut()
+                    .unwrap()
+                    .preview
+                    .framing
+                    .as_mut()
+                    .unwrap()
+                    .value = None;
             });
             set_slider(hwnd, 100);
             invalidate_preview();
@@ -131,7 +171,9 @@ pub(super) fn command(hwnd: HWND, id: usize) -> bool {
             let edit = EDITOR.with(|c| c.borrow_mut().as_mut().unwrap().preview.framing.take());
             release_drag(hwnd);
             let mut prefs = form::draft();
-            let value = edit.and_then(|edit| edit.value).map_or_else(String::new, |f| f.to_string());
+            let value = edit
+                .and_then(|edit| edit.value)
+                .map_or_else(String::new, |f| f.to_string());
             if prefs.set("BGFraming", &value).is_ok() {
                 apply::submit(prefs);
             }
@@ -171,7 +213,12 @@ fn invalidate_preview() {
     let handles = EDITOR.with(|c| c.borrow().as_ref().unwrap().preview_controls);
     unsafe {
         InvalidateRect(handles[1], std::ptr::null(), 0);
-        RedrawWindow(handles[2], std::ptr::null(), null_mut(), RDW_INVALIDATE | RDW_FRAME);
+        RedrawWindow(
+            handles[2],
+            std::ptr::null(),
+            null_mut(),
+            RDW_INVALIDATE | RDW_FRAME,
+        );
     }
 }
 
@@ -179,7 +226,11 @@ fn update(change: impl FnOnce(&mut WallpaperFraming)) -> Option<WallpaperFraming
     let framing = EDITOR.with(|c| {
         let mut state = c.borrow_mut();
         let preview = &mut state.as_mut()?.preview;
-        let mut value = preview.framing.as_ref()?.value.or_else(|| preview.initial_framing())?;
+        let mut value = preview
+            .framing
+            .as_ref()?
+            .value
+            .or_else(|| preview.initial_framing())?;
         change(&mut value);
         let value = value.clamped();
         preview.framing.as_mut()?.value = Some(value);
@@ -216,14 +267,33 @@ unsafe extern "system" fn canvas_proc(
             return DefSubclassProc(hwnd, msg, w, l);
         }
         if GetDlgCtrlID(hwnd) == PREVIEW_QUERY as i32 {
-            return if msg == WM_NCHITTEST { HTTRANSPARENT as LRESULT } else { DefSubclassProc(hwnd, msg, w, l) };
+            return if msg == WM_NCHITTEST {
+                HTTRANSPARENT as LRESULT
+            } else {
+                DefSubclassProc(hwnd, msg, w, l)
+            };
         }
         let owner = GetParent(hwnd);
-        let cursor = POINT { x: l as i16 as i32, y: (l >> 16) as i16 as i32 };
-        let drag = |position| EDITOR.with(|c| {
-            let mut state = c.borrow_mut();
-            std::mem::replace(&mut state.as_mut().unwrap().preview.framing.as_mut().unwrap().drag, position)
-        });
+        let cursor = POINT {
+            x: l as i16 as i32,
+            y: (l >> 16) as i16 as i32,
+        };
+        let drag = |position| {
+            EDITOR.with(|c| {
+                let mut state = c.borrow_mut();
+                std::mem::replace(
+                    &mut state
+                        .as_mut()
+                        .unwrap()
+                        .preview
+                        .framing
+                        .as_mut()
+                        .unwrap()
+                        .drag,
+                    position,
+                )
+            })
+        };
         match msg {
             WM_GETDLGCODE => DLGC_WANTARROWS as LRESULT,
             WM_SETCURSOR => {
@@ -238,7 +308,10 @@ unsafe extern "system" fn canvas_proc(
             }
             WM_MOUSEMOVE if GetCapture() == hwnd => {
                 if let Some(last) = drag(Some(cursor)) {
-                    nudge(POINT { x: cursor.x - last.x, y: cursor.y - last.y });
+                    nudge(POINT {
+                        x: cursor.x - last.x,
+                        y: cursor.y - last.y,
+                    });
                 }
                 0
             }

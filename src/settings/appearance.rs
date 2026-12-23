@@ -218,10 +218,6 @@ pub(super) fn update_preview() {
     refresh_preview(false);
 }
 
-pub(super) fn update_framing_preview() {
-    refresh_preview(true);
-}
-
 pub(super) fn refresh_preview(force: bool) {
     let (page, controls, dpi) = EDITOR.with(|c| {
         let editor = c.borrow();

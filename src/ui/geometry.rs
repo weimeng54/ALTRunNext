@@ -45,6 +45,18 @@ pub fn work_area(monitor: HMONITOR) -> Option<RECT> {
     }
 }
 
+pub(crate) fn launcher_limits(hwnd: HWND, dpi: i32, width: i32, row: i32, rows: i32) -> (i32, i32) {
+    let monitor = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) };
+    let Some(work) = work_area(monitor) else {
+        return (width, rows);
+    };
+    let available = work.bottom - work.top - scaled(crate::theme::BASE_HEIGHT, dpi);
+    (
+        width.min(((work.right - work.left) * 96 / dpi - 2).max(160)),
+        rows.min((available / scaled(row, dpi).max(1)).max(1)),
+    )
+}
+
 pub(super) fn fit(hwnd: HWND, width: i32, height: i32) -> i32 {
     unsafe {
         let current = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
