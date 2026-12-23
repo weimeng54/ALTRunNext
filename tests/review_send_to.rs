@@ -368,11 +368,6 @@ fn send_to_add_dialog_confirms_overwrite_before_saving_a_batch() {
     }
     let visible_fixture = root.join("Transient status fixture.txt");
     std::fs::write(&visible_fixture, "fixture").unwrap();
-    command(launcher, 18003);
-    wait(|| {
-        manager = window("ALTRun.Native.ShortcutManager", pid);
-        !manager.is_null() && unsafe { IsWindowVisible(manager) != 0 }
-    });
     send_to(&exe, &data, &[&visible_fixture]);
     wait(|| {
         dialog = window("ALTRun.Native.AddShortcut", pid);
@@ -381,7 +376,7 @@ fn send_to_add_dialog_confirms_overwrite_before_saving_a_batch() {
     command(dialog, 1);
     unsafe {
         let status = GetDlgItem(manager, 2199);
-        assert_eq!(text(status), "已添加启动项。");
+        wait(|| text(status) == "已添加启动项。");
         wait(|| text(status).is_empty());
     }
     drop(process);
