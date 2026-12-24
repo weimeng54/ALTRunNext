@@ -90,7 +90,8 @@ pub(super) fn update_background_mode() {
         (image_control(id) || solid_control(id))
             .then(|| (child, shows_in_background_mode(id, image)))
     }));
-    repaint_section(window, BoxRect::new(layout::CONTENT, 284, 290, 227), dpi);
+    repaint_section(window, layout::IMAGE_BACKGROUND, dpi);
+    repaint_section(window, framing::HINT, dpi);
 }
 
 // Apply sibling visibility together so switching pages requires one layout pass.

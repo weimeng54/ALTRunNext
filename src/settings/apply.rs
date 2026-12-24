@@ -135,7 +135,10 @@ pub(super) fn completed(hwnd: HWND) {
             let mut names = Vec::new();
             for spec in SPECS {
                 if request.values.get(spec.key) != s.saved.values.get(spec.key) {
-                    names.push(localization::tr(spec.label));
+                    let name = localization::tr(spec.label);
+                    if !names.contains(&name) {
+                        names.push(name);
+                    }
                     if request.values.get(spec.key) == s.draft.values.get(spec.key) {
                         s.draft
                             .values

@@ -18,11 +18,6 @@ use windows_sys::Win32::{
 pub const READY: u32 = WM_APP + 2;
 type ResultImage = (skin::Request, Result<skin::Bitmap, String>);
 
-pub(super) struct FramingEdit {
-    pub(super) value: Option<WallpaperFraming>,
-    pub(super) drag: Option<POINT>,
-}
-
 pub struct Preview {
     result_dividers: ui::ResultDividers,
     request: Option<skin::Request>,
@@ -33,7 +28,7 @@ pub struct Preview {
     pub prefs: Preferences,
     pub selected: usize,
     pub input_colours: (u32, u32, u32),
-    pub(super) framing: Option<FramingEdit>,
+    pub(super) framing: Option<super::framing::Session>,
     canvas_limits: (i32, i32),
 }
 
@@ -75,6 +70,9 @@ impl Preview {
             prefs.number("RowHeight"),
             prefs.number("MaxRows"),
         );
+        if let Some(session) = &mut self.framing {
+            session.update_image(&prefs);
+        }
         self.prefs = prefs;
         if request == self.request {
             return;
@@ -183,13 +181,17 @@ impl Preview {
     }
 
     pub(super) fn initial_framing(&self) -> Option<WallpaperFraming> {
-        let (panel, _, _) = self.geometry();
+        let (width, height) = self.canvas_size();
         let bitmap = self.bitmap.as_ref()?;
-        Some(bitmap.initial_framing(panel.w, panel.h, &self.prefs.get("BGCrop")))
+        Some(bitmap.initial_framing(width, height, &self.prefs.get("BGCrop")))
+    }
+
+    pub(super) fn composes_wallpaper(&self) -> bool {
+        self.framing.is_some() && self.prefs.flag("ShowSkin")
     }
 
     fn full_panel(&self) -> bool {
-        self.framing.is_some()
+        self.composes_wallpaper()
             || (self.prefs.flag("ShowSkin")
                 && self
                     .prefs
@@ -325,10 +327,10 @@ impl Preview {
             ),
             &self.prefs.get("BGCrop"),
             self.prefs.number("BGStrength"),
-            self.framing.as_ref().map_or_else(
-                || WallpaperFraming::parse(&self.prefs.get("BGFraming")),
-                |edit| edit.value,
-            ),
+            self.framing
+                .as_ref()
+                .and_then(|session| session.pending)
+                .or_else(|| WallpaperFraming::parse(&self.prefs.get("BGFraming"))),
         )
     }
 
@@ -365,7 +367,7 @@ impl Preview {
         let rect = item.rcItem;
         ui::fill(dc, &rect, theme::surface());
         ui::rounded(dc, rect, px(16), theme::chrome(), theme::divider());
-        let matches = self.matches(query);
+        let matches = self.matches(if self.composes_wallpaper() { "" } else { query });
         let (bounds, input_height, row_height) = self.geometry();
         let area = |x, y, w, h| BoxRect::new(bounds.x + x, bounds.y + y, w, h).pixels(dpi);
         let panel = bounds.pixels(dpi);
@@ -409,7 +411,7 @@ impl Preview {
                 }
             }
         }
-        if self.framing.is_some() {
+        if self.composes_wallpaper() {
             let search = self.input_box().pixels(dpi);
             let diameter = px(self.units(12)).max(2);
             if wallpaper.is_null() {

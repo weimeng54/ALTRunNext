@@ -77,7 +77,6 @@ const MORE_COLORS: usize = 2343;
 const IMAGE_THUMB: usize = 2344;
 const STRENGTH_VALUE: usize = 2346;
 const STRENGTH_LABEL: usize = 2347;
-const CROP_LABEL: usize = 2348;
 const SOLID_LABEL: usize = 2349;
 const SOLID_DEFAULT: usize = 2350;
 const SOLID_PICK: usize = 2354;
@@ -171,7 +170,6 @@ const PAGES: &[Page] = &[
             "ShowSkin",
             "BGFileName",
             "BGStrength",
-            "BGCrop",
             "FormWidth",
             "RowHeight",
             "MaxRows",

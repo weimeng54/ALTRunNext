@@ -99,7 +99,7 @@ pub const SPECS: &[Spec] = &[
         default: "10",
     },
     spec!("BGFileName", "ui.background_image", Text, ""),
-    spec!("BGCrop", "ui.crop_alignment", Text, "center"),
+    spec!("BGCrop", "ui.wallpaper_framing", Text, "center"),
     Spec {
         key: "BGStrength",
         label: "ui.image_strength",
@@ -173,5 +173,5 @@ pub const SPECS: &[Spec] = &[
         DEFAULT_MENU_FONT
     ),
     spec!("AutoHide", "ui.auto_hide", Bool, "0"),
-    spec!("BGFraming", "ui.adjust_wallpaper_framing", Text, ""),
+    spec!("BGFraming", "ui.wallpaper_framing", Text, ""),
 ];

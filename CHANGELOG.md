@@ -6,6 +6,11 @@
 
 ## [未发布 / Unreleased]
 
+### 变更 / Changed
+
+- 背景图的位置直接在预览中拖动，缩放、重置和撤销常显。调整自动保存，可撤销到进入外观页时的构图。移除旧的裁切位置选项，已有构图继续使用。\
+  Move the wallpaper directly in the preview with zoom, reset, and undo always visible. Changes save automatically, and Undo returns to the framing from when Appearance was opened. Existing framing is preserved after removing the crop selector.
+
 ### 修复 / Fixed
 
 - 调整背景图缩放或位置时，启动面板预览以完整画面更新。拖动提示移到预览标题旁，滑杆的键盘焦点提示显示在滑块上。\

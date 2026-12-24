@@ -219,12 +219,7 @@ pub(super) fn draw(item: &DRAWITEMSTRUCT) {
                 theme::control_surface()
             };
             let dpi = EDITOR.with(|c| c.borrow().as_ref().map_or(96, |s| s.dpi));
-            ui::button_on(
-                item,
-                matches!(id, 2314 | OPEN_RELEASES | framing::DONE),
-                background,
-                dpi,
-            );
+            ui::button_on(item, matches!(id, 2314 | OPEN_RELEASES), background, dpi);
         }
         return;
     }
@@ -285,7 +280,10 @@ pub(super) fn draw(item: &DRAWITEMSTRUCT) {
                 );
                 SelectObject(item.hDC, old);
             }
-        } else if item.CtlID as usize == framing::ZOOM_LABEL {
+        } else if matches!(
+            item.CtlID as usize,
+            framing::ZOOM_LABEL | framing::ZOOM_VALUE
+        ) {
             ui::fill(item.hDC, &item.rcItem, theme::control_surface());
             unsafe {
                 let old = SelectObject(item.hDC, s.font);
@@ -294,7 +292,11 @@ pub(super) fn draw(item: &DRAWITEMSTRUCT) {
                     item.rcItem,
                     &text(item.hwndItem),
                     theme::text(),
-                    0,
+                    if item.CtlID as usize == framing::ZOOM_VALUE {
+                        DT_RIGHT
+                    } else {
+                        0
+                    },
                 );
                 SelectObject(item.hDC, old);
             }
@@ -498,11 +500,16 @@ pub(super) fn paint_settings(hwnd: HWND, dc: HDC) {
         }
         for card in layout::CARDS.iter().filter(|card| card.page == page) {
             let mut bounds = card.bounds;
-            if page == 3 && bounds.y == 284 && !background_image() {
+            let image_card = card.title == "ui.launcher_background";
+            let show_image = image_card && background_image();
+            if image_card && !show_image {
                 bounds.h = 120;
             }
             let r = bounds.pixels(dpi);
             ui::rounded(dc, r, px(16), theme::control_surface(), divider);
+            if show_image {
+                ui::fill(dc, &BoxRect::new(226, 446, 266, 1).pixels(dpi), divider);
+            }
             for &y in card.rules {
                 let top = px(bounds.y + y);
                 ui::fill(
@@ -521,15 +528,6 @@ pub(super) fn paint_settings(hwnd: HWND, dc: HDC) {
             }
         }
         if page == 3 {
-            if framing::active() {
-                ui::rounded(
-                    dc,
-                    framing::CARD.pixels(dpi),
-                    px(16),
-                    theme::control_surface(),
-                    divider,
-                );
-            }
             for segment in [
                 BoxRect::new(226, 191, 266, 38),
                 BoxRect::new(226, 295, 266, 38),

@@ -226,7 +226,7 @@ fn launcher_wallpaper_reaches_controls_and_empty_rows() {
         std::fs::write(
             data.with_extension("settings.ini"),
             format!(
-                "[Config]\nLang={lang}\nTheme={theme}\nMaxRows=10\nShowSkin=1\nBGStrength=90\nBGFileName=fixture.bmp\n"
+                "[Config]\nLang={lang}\nTheme={theme}\nMaxRows=10\nShowSkin=1\nBGStrength=90\nBGFileName=fixture.bmp\nBGCrop=top\n"
             ),
         )
         .unwrap();
@@ -361,26 +361,32 @@ fn check_wallpaper_preview(launcher: HWND, pid: u32, theme: &str, data: &std::pa
         ready
     });
     unsafe {
-        let open = GetDlgItem(settings, 2370);
-        wait(|| IsWindowEnabled(open) != 0);
+        use altrun_probe::preferences::{Preferences, WallpaperFraming};
+
         let slider = GetDlgItem(settings, 2371);
-        let zoom = GetDlgItem(settings, 2375);
+        let undo = GetDlgItem(settings, 2373);
+        let zoom = GetDlgItem(settings, 2377);
         let hint = GetDlgItem(settings, 2376);
         let query = GetDlgItem(settings, 2306);
         let ini = data.with_extension("settings.ini");
-        let original = std::fs::read(&ini).unwrap();
-        assert_eq!(IsWindowVisible(hint), 0);
-        command(settings, 2370);
+        let saved = || {
+            let text = std::fs::read_to_string(&ini).ok()?;
+            Preferences::parse(&text).ok()
+        };
+        let saved_frame = || WallpaperFraming::parse(&saved()?.get("BGFraming"));
+        wait(|| IsWindowEnabled(slider) != 0);
         assert_ne!(IsWindowVisible(slider), 0);
         assert_ne!(IsWindowVisible(hint), 0);
         assert_eq!(IsWindowVisible(query), 0);
+        assert_eq!(IsWindowEnabled(undo), 0);
         assert!(bounds(hint).bottom < bounds(preview).top);
         let instruction = if theme == "dark" {
             "拖动图片调整位置"
         } else {
-            "Drag the image to position it"
+            "Drag the image to reposition it"
         };
         assert_eq!(text(hint), instruction);
+
         RedrawWindow(
             settings,
             std::ptr::null(),
@@ -394,36 +400,48 @@ fn check_wallpaper_preview(launcher: HWND, pid: u32, theme: &str, data: &std::pa
         let dc = GetWindowDC(zoom);
         assert_eq!(SetPixel(dc, x, y, marker), marker);
         ReleaseDC(zoom, dc);
-        SendMessageW(slider, TBM_SETPOS, 1, 55);
-        SendMessageW(settings, WM_HSCROLL, 0, slider as LPARAM);
+        let set_zoom = |value, event| {
+            SendMessageW(slider, TBM_SETPOS, 1, value);
+            SendMessageW(settings, WM_HSCROLL, event as usize, slider as LPARAM);
+        };
+        set_zoom(55, TB_THUMBTRACK);
         wait(|| pixel(zoom, x, y) != marker);
-        assert!(text(zoom).ends_with("55%"));
-        command(settings, 2373);
-        assert_eq!(IsWindowVisible(slider), 0);
-        assert_eq!(IsWindowVisible(hint), 0);
-        assert_ne!(IsWindowVisible(query), 0);
-        assert_eq!(std::fs::read(&ini).unwrap(), original);
-        command(settings, 2370);
-        SendMessageW(slider, TBM_SETPOS, 1, 55);
-        SendMessageW(settings, WM_HSCROLL, 0, slider as LPARAM);
+        assert_eq!(text(zoom), "55%");
+        std::thread::sleep(Duration::from_millis(250));
+        assert!(saved_frame().is_none(), "slider drag saved before release");
+        set_zoom(55, TB_ENDTRACK);
+        wait(|| saved_frame().is_some_and(|frame| frame.zoom == 55));
+
         let point = |x, y| ((y << 16) | x) as LPARAM;
         SendMessageW(preview, WM_LBUTTONDOWN, 1, point(140, 80));
         SendMessageW(preview, WM_MOUSEMOVE, 1, point(177, 80));
         SendMessageW(preview, WM_LBUTTONUP, 0, point(177, 80));
+        wait(|| saved_frame().is_some_and(|frame| frame.zoom == 55 && frame.x > 5000));
         native_snapshot::save(settings, &format!("wallpaper-framing-{theme}"));
-        command(settings, 2374);
+
+        let composed = saved_frame().unwrap();
+        select_page(settings, 0);
         assert_eq!(IsWindowVisible(hint), 0);
+        select_page(settings, 3);
+        assert_eq!(IsWindowEnabled(undo), 0);
+        command(settings, 2372);
         wait(|| {
-            let Ok(text) = std::fs::read_to_string(&ini) else {
-                return false;
-            };
-            altrun_probe::preferences::Preferences::parse(&text).is_ok_and(|prefs| {
-                altrun_probe::preferences::WallpaperFraming::parse(&prefs.get("BGFraming"))
-                    .is_some_and(|framing| framing.zoom == 55 && framing.x > 5000)
+            saved().is_some_and(|prefs| {
+                prefs.get("BGCrop") == "center" && prefs.get("BGFraming").is_empty()
             })
         });
+        assert_eq!(text(zoom), "100%");
+        assert_ne!(IsWindowEnabled(undo), 0);
+        command(settings, 2373);
+        wait(|| saved_frame() == Some(composed));
+        assert_eq!(saved().unwrap().get("BGCrop"), "top");
+        assert_eq!(text(zoom), "55%");
+        assert_eq!(IsWindowEnabled(undo), 0);
+
+        set_zoom(65, TB_THUMBTRACK);
         command(settings, 2314);
         wait(|| IsWindow(settings) == 0);
+        assert!(saved_frame().is_some_and(|frame| frame.zoom == 65 && frame.x == composed.x));
     }
 }
 
@@ -508,7 +526,7 @@ fn settings_design(hwnd: HWND) {
             command(hwnd, 2333);
             assert_ne!(IsWindowVisible(GetDlgItem(hwnd, 2351)), 0);
             assert_eq!(IsWindowVisible(setting(hwnd, "BGStrength")), 0);
-            assert_eq!(IsWindowVisible(setting(hwnd, "BGCrop")), 0);
+            assert_eq!(IsWindowVisible(GetDlgItem(hwnd, 2371)), 0);
             command(hwnd, 2351);
             assert_eq!(
                 text(setting(hwnd, "TitleColor")),
@@ -522,7 +540,10 @@ fn settings_design(hwnd: HWND) {
             command(hwnd, 2334);
             assert_eq!(IsWindowVisible(GetDlgItem(hwnd, 2351)), 0);
             assert_ne!(IsWindowVisible(setting(hwnd, "BGStrength")), 0);
-            assert_ne!(IsWindowVisible(setting(hwnd, "BGCrop")), 0);
+            assert_ne!(IsWindowVisible(GetDlgItem(hwnd, 2371)), 0);
+            assert_ne!(IsWindowVisible(GetDlgItem(hwnd, 2376)), 0);
+            assert!(setting(hwnd, "BGCrop").is_null());
+            assert!(GetDlgItem(hwnd, 2370).is_null());
             native_snapshot::save(hwnd, &format!("settings-image-{theme}"));
             command(hwnd, 2333);
             select_page(hwnd, 4);

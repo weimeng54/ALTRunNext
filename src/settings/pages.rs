@@ -8,8 +8,14 @@ pub(super) fn show_page(page: usize) {
         return;
     };
     let window = EDITOR.with(|c| c.borrow().as_ref().unwrap().hwnd);
-    framing::cancel(window);
+    let was_appearance = EDITOR.with(|c| c.borrow().as_ref().unwrap().page == 3);
+    if was_appearance && page != 3 {
+        framing::leave_page(window);
+    }
     form::finish_edit(window);
+    if page == 3 && !was_appearance {
+        framing::begin_page();
+    }
     cancel_capture();
     let (window, tabs, title, sections, extras, preview, more_colors, dpi, height) =
         EDITOR.with(|c| {
@@ -65,14 +71,18 @@ pub(super) fn show_page(page: usize) {
                     && (page != 3 || shows_in_background_mode(GetDlgCtrlID(hwnd) as usize, image)),
             ));
         }
-        controls.extend(preview.map(|hwnd| (hwnd, showing_preview)));
+        controls.extend([
+            (preview[0], showing_preview),
+            (preview[1], showing_preview),
+            (preview[2], showing_preview && !image),
+        ]);
         update_visibility(controls);
     }
-    framing::sync(window);
     if showing_preview {
-        update_preview();
+        appearance::refresh_preview((page == 3) != was_appearance);
         align_preview();
     }
+    framing::sync(window);
     unsafe {
         let mut content = RECT::default();
         GetClientRect(window, &mut content);
@@ -101,11 +111,6 @@ pub(super) fn choices(key: &str) -> &'static [(&'static str, &'static str)] {
             ("dark", "ui.dark"),
             ("system", "settings.follow_system"),
         ],
-        "BGCrop" => &[
-            ("top", "ui.top"),
-            ("center", "ui.center"),
-            ("bottom", "ui.bottom"),
-        ],
         _ => &[],
     }
 }
@@ -125,11 +130,11 @@ pub(super) fn divider_checkbox(key: &str) -> bool {
 pub(super) fn image_control(id: usize) -> bool {
     matches!(
         id,
-        IMAGE_THUMB | STRENGTH_LABEL | STRENGTH_VALUE | STRENGTH_UNIT | CROP_LABEL
+        IMAGE_THUMB | STRENGTH_LABEL | STRENGTH_VALUE | STRENGTH_UNIT
     ) || [FIELD, PICK].iter().any(|start| {
         id.checked_sub(*start)
             .and_then(|i| SPECS.get(i))
-            .is_some_and(|spec| matches!(spec.key, "BGFileName" | "BGStrength" | "BGCrop"))
+            .is_some_and(|spec| matches!(spec.key, "BGFileName" | "BGStrength"))
     })
 }
 

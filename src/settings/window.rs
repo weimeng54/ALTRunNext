@@ -238,8 +238,12 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
             }
             0
         }
+        WM_TIMER if w == framing::SAVE_TIMER => {
+            framing::flush(hwnd);
+            0
+        }
         WM_HSCROLL if l != 0 && EDITOR.with(|c| c.borrow().is_some()) => {
-            if framing::slider(hwnd, l as HWND) {
+            if framing::slider(hwnd, l as HWND, (w & 65535) as u32) {
                 return 0;
             }
             let slider = field("BGStrength");
@@ -288,12 +292,14 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
             }
             stop_capture();
             form::finish_edit(hwnd);
+            framing::flush(hwnd);
             apply::after_edits(hwnd, apply::After::Close);
             0
         }
         apply::EXIT => {
             stop_capture();
             form::finish_edit(hwnd);
+            framing::flush(hwnd);
             apply::after_edits(hwnd, apply::After::Exit);
             0
         }
@@ -481,13 +487,6 @@ pub(crate) fn open(
                         && !crate::search_ime::is_composing(msg.hwnd)
                     {
                         form::commit_fields(&[key]);
-                        continue;
-                    }
-                    if msg.message == WM_KEYDOWN
-                        && msg.wParam as u16 == VK_ESCAPE
-                        && framing::cancel(hwnd)
-                    {
-                        SetFocus(GetDlgItem(hwnd, framing::OPEN as i32));
                         continue;
                     }
                     if ui::dialogs::close_on_escape(hwnd, &msg) {

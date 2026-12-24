@@ -8,6 +8,7 @@ pub const RAIL: i32 = 186;
 pub const CONTENT: i32 = 214;
 pub const RIGHT: i32 = 524;
 pub const PREVIEW: BoxRect = BoxRect::new(RIGHT, 180, 549, 246);
+pub const IMAGE_BACKGROUND: BoxRect = BoxRect::new(CONTENT, 284, 290, 274);
 pub const EXTRA_COLORS: BoxRect = BoxRect::new(RIGHT, 478, 549, 161);
 pub const ABOUT_PAGE: usize = 6;
 pub const HOTKEYS_PAGE: usize = 1;
@@ -67,12 +68,7 @@ pub const CARDS: &[Card] = &[
         &[],
     ),
     card(3, "ui.theme", BoxRect::new(CONTENT, 180, 290, 60), &[]),
-    card(
-        3,
-        "ui.launcher_background",
-        BoxRect::new(CONTENT, 284, 290, 226),
-        &[],
-    ),
+    card(3, "ui.launcher_background", IMAGE_BACKGROUND, &[]),
     card(
         3,
         "ui.panel_and_results",
@@ -131,7 +127,6 @@ pub fn field(key: &str) -> Placement {
         "Theme" | "ShowSkin" => (0, 0, 1, 1, 1, ""),
         "BGFileName" => (227, 337, 264, 40, 222, ""),
         "BGStrength" => (226, 386, 266, 46, 266, ""),
-        "BGCrop" => (226, 438, 266, 37, 66, ""),
         "FormWidth" => (525, 487, 273, 40, 78, ""),
         "MaxRows" => (799, 487, 273, 40, 78, "ui.visible_rows"),
         "RowHeight" => (525, 527, 273, 40, 78, ""),

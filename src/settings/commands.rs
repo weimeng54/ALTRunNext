@@ -13,7 +13,6 @@ pub(super) fn handle_command(hwnd: HWND, w: WPARAM, l: LPARAM) -> LRESULT {
         return 0;
     }
     if code == BN_CLICKED && matches!(id, CREATE_BACKUP | RESTORE_BACKUP) {
-        framing::cancel(hwnd);
         backup::open(hwnd, id == RESTORE_BACKUP);
         return 0;
     }
@@ -41,17 +40,17 @@ pub(super) fn handle_command(hwnd: HWND, w: WPARAM, l: LPARAM) -> LRESULT {
                 if background_image() == (id == SEGMENT + 4) {
                     return 0;
                 }
-                framing::cancel(hwnd);
+                framing::flush(hwnd);
                 SendMessageW(
                     field("ShowSkin").value,
                     BM_SETCHECK,
                     usize::from(id == SEGMENT + 4),
                     0,
                 );
-                update_background_mode();
             }
         }
         form::commit_fields(&["ShowSkin"]);
+        update_background_mode();
         return 0;
     }
     if (SOLID_DEFAULT..=SOLID_PICK).contains(&id) && code == BN_CLICKED {
@@ -101,6 +100,9 @@ pub(super) fn handle_command(hwnd: HWND, w: WPARAM, l: LPARAM) -> LRESULT {
         return 0;
     }
     if id == PREVIEW && code == STN_CLICKED {
+        if framing::active() {
+            return 0;
+        }
         let canvas = l as HWND;
         let input = unsafe { GetDlgItem(hwnd, PREVIEW_QUERY as i32) };
         let query = text(input);
@@ -148,9 +150,6 @@ pub(super) fn handle_command(hwnd: HWND, w: WPARAM, l: LPARAM) -> LRESULT {
             code == EN_KILLFOCUS && form::edit_key(hwnd, l as HWND).is_some()
         };
         if changed && EDITOR.with(|c| c.borrow().as_ref().is_some_and(|s| !s.loading_form)) {
-            if spec.key == "BGCrop" {
-                framing::cancel(hwnd);
-            }
             if spec.key == "PlayPopupNotify" {
                 let checked = unsafe { SendMessageW(l as HWND, BM_GETCHECK, 0, 0) != 0 };
                 sync_sound_picker(checked);
@@ -162,7 +161,7 @@ pub(super) fn handle_command(hwnd: HWND, w: WPARAM, l: LPARAM) -> LRESULT {
     if let Some(index) = id.checked_sub(PICK).filter(|index| *index < SPECS.len()) {
         let spec = &SPECS[index];
         if spec.key == "BGFileName" {
-            framing::cancel(hwnd);
+            framing::flush(hwnd);
         }
         stop_capture();
         if spec.key.ends_with("Color") {
@@ -181,8 +180,8 @@ pub(super) fn handle_command(hwnd: HWND, w: WPARAM, l: LPARAM) -> LRESULT {
                     unsafe {
                         SendMessageW(fields()[skin].value, BM_SETCHECK, BST_CHECKED as usize, 0);
                     }
-                    update_background_mode();
                     form::commit_fields(&[spec.key, "ShowSkin"]);
+                    update_background_mode();
                 } else {
                     form::commit_fields(&[spec.key]);
                 }
@@ -204,7 +203,7 @@ pub(super) fn handle_command(hwnd: HWND, w: WPARAM, l: LPARAM) -> LRESULT {
     }
     match id {
         2311 => {
-            framing::cancel(hwnd);
+            framing::flush(hwnd);
             stop_capture();
             if crate::ui::dialogs::input::confirm(
                 hwnd,
@@ -214,6 +213,7 @@ pub(super) fn handle_command(hwnd: HWND, w: WPARAM, l: LPARAM) -> LRESULT {
                 let prefs = Preferences::default();
                 form::restore_fields(&form::draft(), &prefs);
                 super::apply::submit(prefs);
+                update_background_mode();
                 update_preview();
             }
         }

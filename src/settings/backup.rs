@@ -144,6 +144,7 @@ pub(super) fn menu(hwnd: HWND) {
 
 pub(super) fn open(hwnd: HWND, restore: bool) {
     form::finish_edit(hwnd);
+    framing::flush(hwnd);
     apply::after_edits(hwnd, apply::After::Backup(restore));
 }
 

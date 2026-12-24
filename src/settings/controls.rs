@@ -113,7 +113,7 @@ pub(super) fn create(hwnd: HWND, instance: HINSTANCE, dpi: i32) -> Controls {
             control(
                 "STATIC",
                 "",
-                0x0d | STATIC_NOTIFY | WS_CLIPSIBLINGS,
+                OWNER_STATIC | STATIC_NOTIFY | WS_CLIPSIBLINGS,
                 preview.x,
                 preview.y,
                 preview.w,
@@ -437,7 +437,7 @@ fn create_fields(
                 };
                 let input_height = 34;
                 let input_y = y + (h - input_height) / 2;
-                let right = if *key == "BGCrop" { x + w } else { x + w - 13 };
+                let right = x + w - 13;
                 let value_x = right - placement.value_width;
                 if switch_field(spec) {
                     field.value = control(
@@ -469,11 +469,7 @@ fn create_fields(
                             "STATIC",
                             label,
                             0,
-                            if matches!(*key, "BGStrength" | "BGCrop") {
-                                x
-                            } else {
-                                x + 13
-                            },
+                            if *key == "BGStrength" { x } else { x + 13 },
                             if *key == "BGStrength" {
                                 y + 2
                             } else {
@@ -483,7 +479,6 @@ fn create_fields(
                             23,
                             match *key {
                                 "BGStrength" => STRENGTH_LABEL,
-                                "BGCrop" => CROP_LABEL,
                                 _ => 0,
                             },
                         );
@@ -535,7 +530,7 @@ fn create_fields(
                             handle,
                             CB_SETITEMHEIGHT,
                             usize::MAX,
-                            scaled(if *key == "BGCrop" { 24 } else { 28 }, dpi) as isize,
+                            scaled(28, dpi) as isize,
                         );
                         SendMessageW(handle, CB_SETITEMHEIGHT, 0, scaled(34, dpi) as isize);
                         ui::style_combo(handle, dpi);
