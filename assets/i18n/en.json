@@ -120,7 +120,7 @@
     "ui.reset_wallpaper_framing": "Reset framing",
     "ui.finish_wallpaper_framing": "Done",
     "ui.wallpaper_zoom": "Zoom",
-    "ui.wallpaper_drag_hint": "Drag the image in the preview to position it.",
+    "ui.wallpaper_drag_hint": "Drag the image to position it",
     "ui.baidu_search": "Baidu Search",
     "ui.bottom": "Bottom",
     "ui.browse": "Browse…",

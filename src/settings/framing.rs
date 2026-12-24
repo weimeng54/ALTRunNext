@@ -12,14 +12,14 @@ pub(super) const DONE: usize = 2374;
 pub(super) const ZOOM_LABEL: usize = 2375;
 pub(super) const DRAG_HINT: usize = 2376;
 const EDIT_CONTROLS: [usize; 6] = [ZOOM, RESET, CANCEL, DONE, ZOOM_LABEL, DRAG_HINT];
-const HINT: BoxRect = BoxRect::new(layout::RIGHT, 431, layout::PREVIEW.w, 23);
+const HINT: BoxRect = BoxRect::new(layout::RIGHT + 222, 152, layout::PREVIEW.w - 222, 23);
 pub(super) const CARD: BoxRect = BoxRect::new(layout::CONTENT, 515, 290, 104);
 
 pub(super) fn create(
     control: &impl Fn(&str, &str, u32, i32, i32, i32, i32, usize) -> HWND,
     dpi: i32,
     canvas: HWND,
-    query: HWND,
+    small_font: HFONT,
 ) {
     for (key, id, x, y, width) in [
         ("ui.adjust_wallpaper_framing", OPEN, 227, 477, 264),
@@ -49,10 +49,10 @@ pub(super) fn create(
         23,
         ZOOM,
     );
-    control(
+    let hint = control(
         "STATIC",
         "ui.wallpaper_drag_hint",
-        0,
+        OWNER_STATIC,
         HINT.x,
         HINT.y,
         HINT.w,
@@ -61,6 +61,7 @@ pub(super) fn create(
     );
     ui::style_slider(slider, dpi);
     unsafe {
+        SendMessageW(hint, WM_SETFONT, small_font as WPARAM, 0);
         SendMessageW(
             slider,
             TBM_SETRANGEMIN,
@@ -74,7 +75,6 @@ pub(super) fn create(
             WallpaperFraming::MAX_ZOOM as LPARAM,
         );
         SetWindowSubclass(canvas, Some(canvas_proc), 1, 0);
-        SetWindowSubclass(query, Some(canvas_proc), 71, 0);
     }
 }
 
@@ -231,20 +231,14 @@ fn update_zoom_label(hwnd: HWND, zoom: i32) {
 }
 
 fn invalidate_preview() {
-    let handles = EDITOR.with(|c| c.borrow().as_ref().unwrap().preview_controls);
+    let canvas = EDITOR.with(|c| c.borrow().as_ref().unwrap().preview_controls[1]);
     unsafe {
-        InvalidateRect(handles[1], std::ptr::null(), 0);
-        RedrawWindow(
-            handles[2],
-            std::ptr::null(),
-            null_mut(),
-            RDW_INVALIDATE | RDW_FRAME,
-        );
+        InvalidateRect(canvas, std::ptr::null(), 0);
     }
 }
 
 fn update(change: impl FnOnce(&mut WallpaperFraming)) -> Option<WallpaperFraming> {
-    let framing = EDITOR.with(|c| {
+    let (framing, changed) = EDITOR.with(|c| {
         let mut state = c.borrow_mut();
         let preview = &mut state.as_mut()?.preview;
         let mut value = preview
@@ -252,15 +246,19 @@ fn update(change: impl FnOnce(&mut WallpaperFraming)) -> Option<WallpaperFraming
             .as_ref()?
             .value
             .or_else(|| preview.initial_framing())?;
+        let previous = value;
         change(&mut value);
         let value = value.clamped();
-        preview.framing.as_mut()?.value = Some(value);
-        Some(value)
-    });
-    if framing.is_some() {
+        let changed = value != previous;
+        if changed {
+            preview.framing.as_mut().unwrap().value = Some(value);
+        }
+        Some((value, changed))
+    })?;
+    if changed {
         invalidate_preview();
     }
-    framing
+    Some(framing)
 }
 
 fn nudge(delta: POINT) {
@@ -287,13 +285,6 @@ unsafe extern "system" fn canvas_proc(
         if !active() {
             return DefSubclassProc(hwnd, msg, w, l);
         }
-        if GetDlgCtrlID(hwnd) == PREVIEW_QUERY as i32 {
-            return if msg == WM_NCHITTEST {
-                HTTRANSPARENT as LRESULT
-            } else {
-                DefSubclassProc(hwnd, msg, w, l)
-            };
-        }
         let owner = GetParent(hwnd);
         let cursor = POINT {
             x: l as i16 as i32,
@@ -316,6 +307,25 @@ unsafe extern "system" fn canvas_proc(
             })
         };
         match msg {
+            WM_ERASEBKGND => 1,
+            WM_PAINT if w == 0 => {
+                let mut paint = PAINTSTRUCT::default();
+                let dc = BeginPaint(hwnd, &mut paint);
+                let mut bounds = RECT::default();
+                GetClientRect(hwnd, &mut bounds);
+                crate::ui::buffered(dc, paint.rcPaint, |target| {
+                    super::paint::draw(&DRAWITEMSTRUCT {
+                        CtlType: ODT_STATIC,
+                        CtlID: PREVIEW as u32,
+                        hwndItem: hwnd,
+                        hDC: target,
+                        rcItem: bounds,
+                        ..Default::default()
+                    });
+                });
+                EndPaint(hwnd, &paint);
+                0
+            }
             WM_GETDLGCODE => DLGC_WANTARROWS as LRESULT,
             WM_SETCURSOR => {
                 SetCursor(LoadCursorW(null_mut(), IDC_SIZEALL));

@@ -161,6 +161,16 @@ pub(super) fn toggle_extra_colors(window: HWND) {
 }
 
 pub(super) fn align_preview() {
+    if framing::active() {
+        let query = EDITOR.with(|c| {
+            let mut state = c.borrow_mut();
+            let s = state.as_mut().unwrap();
+            s.preview_position = None;
+            s.preview_controls[2]
+        });
+        update_visibility([(query, false)]);
+        return;
+    }
     let (query, dpi, footer) = EDITOR.with(|c| {
         let state = c.borrow();
         let s = state.as_ref().unwrap();
@@ -284,7 +294,7 @@ pub(super) fn refresh_preview(force: bool) {
             let thumb = GetDlgItem(GetParent(controls[1]), IMAGE_THUMB as i32);
             InvalidateRect(thumb, std::ptr::null(), 0);
         }
-        if input_changed {
+        if input_changed && !framing::active() {
             RedrawWindow(
                 controls[2],
                 std::ptr::null(),

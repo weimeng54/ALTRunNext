@@ -409,6 +409,15 @@ impl Preview {
                 }
             }
         }
+        if self.framing.is_some() {
+            let search = self.input_box().pixels(dpi);
+            let diameter = px(self.units(12)).max(2);
+            if wallpaper.is_null() {
+                ui::rounded(dc, search, diameter, theme::keyword(), theme::border());
+            } else {
+                ui::rounded_outline(dc, search, diameter, theme::border());
+            }
+        }
         let selected = matches.get(self.selected).or_else(|| matches.first());
         let title = selected.map_or("ALTRunNext", |row| row.1);
         let font_dpi = self.font_dpi(dpi);

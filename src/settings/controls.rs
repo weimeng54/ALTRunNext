@@ -132,7 +132,7 @@ pub(super) fn create(hwnd: HWND, instance: HINSTANCE, dpi: i32) -> Controls {
             ),
         ];
         ui::style_edit_with_colours(preview_controls[2], dpi, preview_edit_colours);
-        framing::create(&control, dpi, preview_controls[1], preview_controls[2]);
+        framing::create(&control, dpi, preview_controls[1], small_font);
         SendMessageW(preview_controls[0], WM_SETFONT, section_font as usize, 0);
         let mut sections = Vec::new();
         for card in layout::CARDS {

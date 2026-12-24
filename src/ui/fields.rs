@@ -493,6 +493,9 @@ unsafe extern "system" fn slider_proc(
     dpi: usize,
 ) -> LRESULT {
     unsafe {
+        if msg == WM_ERASEBKGND {
+            return 1;
+        }
         if matches!(msg, WM_PAINT | WM_PRINTCLIENT) {
             let mut paint: PAINTSTRUCT = std::mem::zeroed();
             let dc = if msg == WM_PAINT {
@@ -554,8 +557,25 @@ unsafe extern "system" fn slider_proc(
                 ink,
                 ink,
             );
-            if GetFocus() == hwnd {
-                DrawFocusRect(dc, &rect);
+            if GetFocus() == hwnd
+                && (theme::high_contrast()
+                    || DefSubclassProc(hwnd, WM_QUERYUISTATE, 0, 0) as u32 & UISF_HIDEFOCUS == 0)
+            {
+                let inset = scaled(3, dpi).max(1);
+                let core = (radius - inset).max(1);
+                let centre = theme::control_surface();
+                rounded(
+                    dc,
+                    RECT {
+                        left: x - core,
+                        top: y - core,
+                        right: x + core,
+                        bottom: y + core,
+                    },
+                    core * 2,
+                    centre,
+                    centre,
+                );
             }
             if msg == WM_PAINT {
                 EndPaint(hwnd, &paint);
@@ -572,6 +592,7 @@ unsafe extern "system" fn slider_proc(
                 | WM_KEYDOWN
                 | WM_SETFOCUS
                 | WM_KILLFOCUS
+                | WM_UPDATEUISTATE
                 | WM_ENABLE
         ) {
             InvalidateRect(hwnd, std::ptr::null(), 0);

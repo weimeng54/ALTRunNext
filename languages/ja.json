@@ -120,7 +120,7 @@
     "ui.reset_wallpaper_framing": "構図を戻す",
     "ui.finish_wallpaper_framing": "完了",
     "ui.wallpaper_zoom": "拡大・縮小",
-    "ui.wallpaper_drag_hint": "プレビュー内で画像をドラッグして位置を調整できます。",
+    "ui.wallpaper_drag_hint": "画像をドラッグして位置を調整",
     "ui.baidu_search": "Baidu 検索",
     "ui.bottom": "下",
     "ui.browse": "画像を選択…",

@@ -272,6 +272,19 @@ pub(super) fn draw(item: &DRAWITEMSTRUCT) {
                     RestoreDC(item.hDC, clip);
                 }
             }
+        } else if item.CtlID as usize == framing::DRAG_HINT {
+            ui::fill(item.hDC, &item.rcItem, theme::surface());
+            unsafe {
+                let old = SelectObject(item.hDC, s.small_font);
+                ui::line_text(
+                    item.hDC,
+                    item.rcItem,
+                    &text(item.hwndItem),
+                    theme::muted(),
+                    DT_RIGHT,
+                );
+                SelectObject(item.hDC, old);
+            }
         } else if item.CtlID as usize == framing::ZOOM_LABEL {
             ui::fill(item.hDC, &item.rcItem, theme::control_surface());
             unsafe {

@@ -366,16 +366,19 @@ fn check_wallpaper_preview(launcher: HWND, pid: u32, theme: &str, data: &std::pa
         let slider = GetDlgItem(settings, 2371);
         let zoom = GetDlgItem(settings, 2375);
         let hint = GetDlgItem(settings, 2376);
+        let query = GetDlgItem(settings, 2306);
         let ini = data.with_extension("settings.ini");
         let original = std::fs::read(&ini).unwrap();
         assert_eq!(IsWindowVisible(hint), 0);
         command(settings, 2370);
         assert_ne!(IsWindowVisible(slider), 0);
         assert_ne!(IsWindowVisible(hint), 0);
+        assert_eq!(IsWindowVisible(query), 0);
+        assert!(bounds(hint).bottom < bounds(preview).top);
         let instruction = if theme == "dark" {
-            "在预览中拖动图片，调整放置位置。"
+            "拖动图片调整位置"
         } else {
-            "Drag the image in the preview to position it."
+            "Drag the image to position it"
         };
         assert_eq!(text(hint), instruction);
         RedrawWindow(
@@ -398,6 +401,7 @@ fn check_wallpaper_preview(launcher: HWND, pid: u32, theme: &str, data: &std::pa
         command(settings, 2373);
         assert_eq!(IsWindowVisible(slider), 0);
         assert_eq!(IsWindowVisible(hint), 0);
+        assert_ne!(IsWindowVisible(query), 0);
         assert_eq!(std::fs::read(&ini).unwrap(), original);
         command(settings, 2370);
         SendMessageW(slider, TBM_SETPOS, 1, 55);
@@ -410,7 +414,9 @@ fn check_wallpaper_preview(launcher: HWND, pid: u32, theme: &str, data: &std::pa
         command(settings, 2374);
         assert_eq!(IsWindowVisible(hint), 0);
         wait(|| {
-            let text = std::fs::read_to_string(&ini).unwrap();
+            let Ok(text) = std::fs::read_to_string(&ini) else {
+                return false;
+            };
             altrun_probe::preferences::Preferences::parse(&text).is_ok_and(|prefs| {
                 altrun_probe::preferences::WallpaperFraming::parse(&prefs.get("BGFraming"))
                     .is_some_and(|framing| framing.zoom == 55 && framing.x > 5000)
