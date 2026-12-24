@@ -78,7 +78,7 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
         WM_NOTIFY if l != 0 => {
             let header = unsafe { &*(l as *const NMHDR) };
             if header.code == NM_CUSTOMDRAW && header.idFrom == framing::ZOOM {
-                return ui::slider(unsafe { &*(l as *const NMCUSTOMDRAW) });
+                return ui::suppress_native_slider_paint(unsafe { &*(l as *const NMCUSTOMDRAW) });
             }
             if header.idFrom == EMAIL_LINK && matches!(header.code, NM_CLICK | NM_RETURN) {
                 open_about_link(hwnd, CONTACT_URI, "ui.couldn_t_open_the_default_mail_app");
@@ -92,7 +92,7 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
             {
                 let info = unsafe { &*(l as *const NMCUSTOMDRAW) };
                 if spec.key == "BGStrength" {
-                    return ui::slider(info);
+                    return ui::suppress_native_slider_paint(info);
                 }
                 if pages::divider_checkbox(spec.key)
                     && let Some((dpi, font)) =

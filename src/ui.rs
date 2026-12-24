@@ -22,8 +22,8 @@ pub(crate) use buttons::{
 };
 pub(crate) use child::ChildControls;
 pub(crate) use fields::{
-    NUMBER_STEP, buffer_edit_selection, combo, slider, style_combo, style_edit,
-    style_edit_with_colours, style_number, style_search, style_slider,
+    NUMBER_STEP, buffer_edit_selection, combo, style_combo, style_edit, style_edit_with_colours,
+    style_number, style_search, style_slider, suppress_native_slider_paint,
 };
 pub(crate) use painting::{
     Chevron, ResultDividers, STATIC_CENTER_IMAGE, app_icon, buffered, chevron, draw_app_icon, fill,

@@ -11,7 +11,9 @@ use std::{
 };
 use windows_sys::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows_sys::Win32::System::{DataExchange::*, Memory::*};
-use windows_sys::Win32::UI::Controls::{LVM_GETITEMCOUNT, TB_ENDTRACK, TB_THUMBTRACK, TBM_SETPOS};
+use windows_sys::Win32::UI::Controls::{
+    LVM_GETITEMCOUNT, TB_ENDTRACK, TB_THUMBTRACK, TBM_SETPOS, WM_MOUSEHOVER, WM_MOUSELEAVE,
+};
 use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     IsWindowEnabled, RegisterHotKey, UnregisterHotKey,
@@ -376,6 +378,8 @@ fn check_wallpaper_preview(launcher: HWND, pid: u32, theme: &str, data: &std::pa
         let saved_frame = || WallpaperFraming::parse(&saved()?.get("BGFraming"));
         wait(|| IsWindowEnabled(slider) != 0);
         assert_ne!(IsWindowVisible(slider), 0);
+        assert_slider_hover_is_stable(setting(settings, "BGStrength"));
+        assert_slider_hover_is_stable(slider);
         assert_ne!(IsWindowVisible(hint), 0);
         assert_eq!(IsWindowVisible(query), 0);
         assert_eq!(IsWindowEnabled(undo), 0);
@@ -442,6 +446,39 @@ fn check_wallpaper_preview(launcher: HWND, pid: u32, theme: &str, data: &std::pa
         command(settings, 2314);
         wait(|| IsWindow(settings) == 0);
         assert!(saved_frame().is_some_and(|frame| frame.zoom == 65 && frame.x == composed.x));
+    }
+}
+
+fn assert_slider_hover_is_stable(slider: HWND) {
+    unsafe {
+        let mut client = RECT::default();
+        assert_ne!(GetClientRect(slider, &mut client), 0);
+        let x = client.right / 2;
+        let y = client.bottom / 2;
+        let point = |x, y| ((y << 16) | x) as LPARAM;
+        let marker = 0x00fe01f7;
+        let repaint = || {
+            RedrawWindow(
+                slider,
+                null_mut(),
+                null_mut(),
+                RDW_INVALIDATE | RDW_UPDATENOW,
+            );
+        };
+
+        repaint();
+        let dc = GetWindowDC(slider);
+        assert_eq!(SetPixel(dc, x, y, marker), marker);
+        ReleaseDC(slider, dc);
+        GdiFlush();
+        for x in (0..client.right).step_by(4) {
+            SendMessageW(slider, WM_MOUSEMOVE, 0, point(x, y));
+        }
+        SendMessageW(slider, WM_MOUSEHOVER, 0, point(client.right - 1, y));
+        SendMessageW(slider, WM_MOUSELEAVE, 0, 0);
+        UpdateWindow(slider);
+        assert_eq!(pixel(slider, x, y), marker, "hover repainted the slider");
+        repaint();
     }
 }
 

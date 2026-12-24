@@ -186,7 +186,7 @@ unsafe extern "system" fn plain_edit_proc(
     match msg {
         WM_ERASEBKGND if unsafe { GetCapture() } == hwnd => 1,
         WM_PAINT if w == 0 && unsafe { GetCapture() } == hwnd => {
-            paint_edit(hwnd, |dc| print_edit_client(hwnd, dc))
+            paint_buffered_client(hwnd, |dc| print_edit_client(hwnd, dc))
         }
         _ => unsafe { DefSubclassProc(hwnd, msg, w, l) },
     }
@@ -216,7 +216,7 @@ fn print_edit_client(hwnd: HWND, dc: HDC) {
     unsafe { DefSubclassProc(hwnd, WM_PRINTCLIENT, dc as WPARAM, PRF_CLIENT as LPARAM) };
 }
 
-fn paint_edit(hwnd: HWND, draw: impl FnOnce(HDC)) -> LRESULT {
+fn paint_buffered_client(hwnd: HWND, draw: impl FnOnce(HDC)) -> LRESULT {
     unsafe {
         let mut paint = PAINTSTRUCT::default();
         let dc = BeginPaint(hwnd, &mut paint);
@@ -409,7 +409,7 @@ unsafe extern "system" fn edit_proc(
                 draw_disabled_number(hwnd, dc, bounds);
             };
             match msg {
-                WM_PAINT if w == 0 => return paint_edit(hwnd, draw_client),
+                WM_PAINT if w == 0 => return paint_buffered_client(hwnd, draw_client),
                 WM_PRINTCLIENT | WM_PAINT if w != 0 => {
                     draw_client(w as HDC);
                     return 0;
@@ -454,7 +454,7 @@ unsafe extern "system" fn edit_proc(
             return 1;
         }
         if msg == WM_PAINT && w == 0 {
-            return paint_edit(hwnd, |dc| {
+            return paint_buffered_client(hwnd, |dc| {
                 print_edit_client(hwnd, dc);
                 draw_cue(dc);
             });
@@ -496,90 +496,19 @@ unsafe extern "system" fn slider_proc(
         if msg == WM_ERASEBKGND {
             return 1;
         }
+        if matches!(msg, WM_MOUSEHOVER | WM_MOUSELEAVE)
+            || (msg == WM_MOUSEMOVE && GetCapture() != hwnd)
+        {
+            // The themed slider has no hover state. Keep pointer tracking for drags.
+            return 0;
+        }
         if matches!(msg, WM_PAINT | WM_PRINTCLIENT) {
-            let mut paint: PAINTSTRUCT = std::mem::zeroed();
-            let dc = if msg == WM_PAINT {
-                BeginPaint(hwnd, &mut paint)
-            } else {
-                w as HDC
-            };
-            let mut rect: RECT = std::mem::zeroed();
+            let mut rect = RECT::default();
             GetClientRect(hwnd, &mut rect);
-            let dpi = dpi as i32;
-            fill(dc, &rect, theme::control_surface());
-            let enabled =
-                windows_sys::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled(hwnd) != 0;
-            let mut thumb: RECT = std::mem::zeroed();
-            DefSubclassProc(hwnd, TBM_GETTHUMBRECT, 0, &mut thumb as *mut _ as isize);
-            let x = ((thumb.left + thumb.right) / 2).clamp(
-                scaled(6, dpi),
-                (rect.right - scaled(6, dpi)).max(scaled(6, dpi)),
-            );
-            let y = rect.bottom / 2;
-            let left = scaled(1, dpi);
-            let right = (rect.right - left).max(left + 1);
-            let width = scaled(8, dpi).max(2);
-            let track = RECT {
-                left,
-                top: y - width / 2,
-                right,
-                bottom: y + width / 2,
-            };
-            rounded(
-                dc,
-                track,
-                width,
-                theme::paper(),
-                if enabled {
-                    theme::border()
-                } else {
-                    theme::divider()
-                },
-            );
-            let ink = if enabled {
-                theme::accent()
-            } else {
-                theme::disabled_text()
-            };
-            if x > left {
-                rounded(dc, RECT { right: x, ..track }, width, ink, ink);
-            }
-            let radius = scaled(7, dpi);
-            rounded(
-                dc,
-                RECT {
-                    left: x - radius,
-                    top: y - radius,
-                    right: x + radius,
-                    bottom: y + radius,
-                },
-                2 * radius,
-                ink,
-                ink,
-            );
-            if GetFocus() == hwnd
-                && (theme::high_contrast()
-                    || DefSubclassProc(hwnd, WM_QUERYUISTATE, 0, 0) as u32 & UISF_HIDEFOCUS == 0)
-            {
-                let inset = scaled(3, dpi).max(1);
-                let core = (radius - inset).max(1);
-                let centre = theme::control_surface();
-                rounded(
-                    dc,
-                    RECT {
-                        left: x - core,
-                        top: y - core,
-                        right: x + core,
-                        bottom: y + core,
-                    },
-                    core * 2,
-                    centre,
-                    centre,
-                );
-            }
             if msg == WM_PAINT {
-                EndPaint(hwnd, &paint);
+                return paint_buffered_client(hwnd, |dc| paint_slider(hwnd, dc, rect, dpi as i32));
             }
+            paint_slider(hwnd, w as HDC, rect, dpi as i32);
             return 0;
         }
         let result = DefSubclassProc(hwnd, msg, w, l);
@@ -598,6 +527,81 @@ unsafe extern "system" fn slider_proc(
             InvalidateRect(hwnd, std::ptr::null(), 0);
         }
         result
+    }
+}
+
+fn paint_slider(hwnd: HWND, dc: HDC, rect: RECT, dpi: i32) {
+    unsafe {
+        fill(dc, &rect, theme::control_surface());
+        let enabled = IsWindowEnabled(hwnd) != 0;
+        let mut thumb: RECT = std::mem::zeroed();
+        DefSubclassProc(hwnd, TBM_GETTHUMBRECT, 0, &mut thumb as *mut _ as isize);
+        let x = ((thumb.left + thumb.right) / 2).clamp(
+            scaled(6, dpi),
+            (rect.right - scaled(6, dpi)).max(scaled(6, dpi)),
+        );
+        let y = rect.bottom / 2;
+        let left = scaled(1, dpi);
+        let right = (rect.right - left).max(left + 1);
+        let width = scaled(8, dpi).max(2);
+        let track = RECT {
+            left,
+            top: y - width / 2,
+            right,
+            bottom: y + width / 2,
+        };
+        rounded(
+            dc,
+            track,
+            width,
+            theme::paper(),
+            if enabled {
+                theme::border()
+            } else {
+                theme::divider()
+            },
+        );
+        let ink = if enabled {
+            theme::accent()
+        } else {
+            theme::disabled_text()
+        };
+        if x > left {
+            rounded(dc, RECT { right: x, ..track }, width, ink, ink);
+        }
+        let radius = scaled(7, dpi);
+        rounded(
+            dc,
+            RECT {
+                left: x - radius,
+                top: y - radius,
+                right: x + radius,
+                bottom: y + radius,
+            },
+            2 * radius,
+            ink,
+            ink,
+        );
+        if GetFocus() == hwnd
+            && (theme::high_contrast()
+                || DefSubclassProc(hwnd, WM_QUERYUISTATE, 0, 0) as u32 & UISF_HIDEFOCUS == 0)
+        {
+            let inset = scaled(3, dpi).max(1);
+            let core = (radius - inset).max(1);
+            let centre = theme::control_surface();
+            rounded(
+                dc,
+                RECT {
+                    left: x - core,
+                    top: y - core,
+                    right: x + core,
+                    bottom: y + core,
+                },
+                core * 2,
+                centre,
+                centre,
+            );
+        }
     }
 }
 
@@ -699,45 +703,12 @@ unsafe extern "system" fn combo_proc(
     }
 }
 
-pub fn slider(item: &NMCUSTOMDRAW) -> LRESULT {
-    let dc = item.hdc;
-    let mut rect = item.rc;
+pub(crate) fn suppress_native_slider_paint(item: &NMCUSTOMDRAW) -> LRESULT {
+    // The common control can request custom draw while processing input.
+    // The subclass owns the visible frame, including its focus indicator.
     if item.dwDrawStage == CDDS_PREPAINT {
-        unsafe {
-            GetClientRect(item.hdr.hwndFrom, &mut rect);
-        }
-        fill(dc, &rect, theme::surface());
-        return CDRF_NOTIFYITEMDRAW as isize;
+        CDRF_SKIPDEFAULT as LRESULT
+    } else {
+        CDRF_DODEFAULT as LRESULT
     }
-    if item.dwDrawStage == CDDS_ITEMPREPAINT {
-        match item.dwItemSpec as u32 {
-            TBCD_CHANNEL => {
-                let middle = (rect.top + rect.bottom) / 2;
-                rect.top = middle - 2;
-                rect.bottom = middle + 2;
-                rounded(dc, rect, 4, theme::selection(), theme::border());
-                return CDRF_SKIPDEFAULT as isize;
-            }
-            TBCD_THUMB => {
-                let size = (rect.right - rect.left).min(rect.bottom - rect.top).max(5);
-                let x = (rect.left + rect.right - size) / 2;
-                let y = (rect.top + rect.bottom - size) / 2;
-                let thumb = RECT {
-                    left: x,
-                    top: y,
-                    right: x + size,
-                    bottom: y + size,
-                };
-                let color = if item.uItemState & CDIS_DISABLED == 0 {
-                    theme::accent()
-                } else {
-                    theme::border()
-                };
-                rounded(dc, thumb, size, color, color);
-                return CDRF_SKIPDEFAULT as isize;
-            }
-            _ => {}
-        }
-    }
-    CDRF_DODEFAULT as isize
 }

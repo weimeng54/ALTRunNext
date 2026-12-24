@@ -13,8 +13,8 @@
 
 ### 修复 / Fixed
 
-- 调整背景图缩放或位置时，启动面板预览以完整画面更新。拖动提示移到预览标题旁，滑杆的键盘焦点提示显示在滑块上。\
-  The launcher preview redraws as one frame while zooming or moving the wallpaper. The drag hint sits beside the preview title, and keyboard focus is shown on the slider thumb.
+- 背景图的底纹强度和缩放滑轨在悬停、拖动时保持稳定。移动或缩放图片时，启动面板预览以完整画面更新。拖动提示移到预览标题旁，滑杆的键盘焦点提示显示在滑块上。\
+  The image strength and zoom sliders stay visually stable on hover and during dragging. The launcher preview redraws as one frame when moving or scaling the wallpaper. The drag hint sits beside the preview title, and keyboard focus is shown on the slider thumb.
 
 ## [1.0.6] - 2026-12-23
 
