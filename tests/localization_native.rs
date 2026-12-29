@@ -248,12 +248,26 @@ fn assert_settings_actions(settings: HWND, pid: u32, code: &str, scale: &str, ch
             assert_ne!(IsWindowVisible(button), 0, "{code}: invisible button {id}");
             let caption = wide(&text(button));
             let dc = GetDC(button);
-            let old = SelectObject(dc, SendMessageW(button, WM_GETFONT, 0, 0) as HFONT);
+            // The settings process owns its HFONT. Measure with a local copy.
+            let mut face = LOGFONTW::default();
+            let bytes = size_of::<LOGFONTW>() as i32;
+            assert_eq!(
+                GetObjectW(
+                    SendMessageW(button, WM_GETFONT, 0, 0) as HFONT,
+                    bytes,
+                    (&raw mut face).cast(),
+                ),
+                bytes
+            );
+            let font = CreateFontIndirectW(&face);
+            assert!(!font.is_null());
+            let old = SelectObject(dc, font);
             let mut extent = SIZE::default();
             let mut bounds = RECT::default();
             GetTextExtentPoint32W(dc, caption.as_ptr(), caption.len() as i32 - 1, &mut extent);
             GetClientRect(button, &mut bounds);
             SelectObject(dc, old);
+            DeleteObject(font);
             ReleaseDC(button, dc);
             assert!(
                 extent.cx + extra <= bounds.right,
@@ -290,6 +304,8 @@ fn assert_settings_actions(settings: HWND, pid: u32, code: &str, scale: &str, ch
             assert_file_tip(settings, pid, 2400 + image, "wallpaper", "png");
         }
         page(4);
+        check(2341, 16);
+        check(2342, 16);
         check(2343, 30);
         check(2379, 4);
         check(2600 + index("ResultDividerColor"), 4);

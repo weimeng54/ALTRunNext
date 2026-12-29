@@ -320,7 +320,7 @@
     "ui.paint": "Paint",
     "ui.panel_and_results": "Starter und Ergebnisse",
     "ui.panel_color": "Farbe des Starters",
-    "ui.panel_font": "Schrift des Starters",
+    "ui.panel_font": "Panelschrift",
     "ui.panel_width": "Breite des Starters",
     "ui.parameter_history_limit": "Limit für den Parameterverlauf",
     "ui.pass_as_entered": "Unverändert übergeben",

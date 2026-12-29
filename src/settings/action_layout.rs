@@ -53,6 +53,16 @@ pub(super) fn place(hwnd: HWND, dpi: i32, fields: &[Field]) {
         place(FIELD + index, right - 258, y, 250 - clear, 34);
     }
 
+    let font_labels = width(PANEL_FONT_LABEL, 70, 0).max(width(MENU_FONT_LABEL, 70, 0));
+    let font_x = 228 + (font_labels + 8).min(125);
+    for (label, button, y) in [
+        (PANEL_FONT_LABEL, FONT_FAMILY, 184),
+        (MENU_FONT_LABEL, MENU_FONT_FAMILY, 348),
+    ] {
+        place(label, 228, y + 5, font_x - 232, 24);
+        place(button, font_x, y, 490 - font_x, 34);
+    }
+
     let (index, divider, bounds) = row("ResultDividerColor");
     let x = bounds.x + 13;
     let right = bounds.x + bounds.w - 13 - 50 - 8;

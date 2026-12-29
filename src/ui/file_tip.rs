@@ -1,7 +1,7 @@
 // Copyright (c) 2026 GPT-6.1 Sol
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 
-//! Show the full configured path when a file caption needs an ellipsis.
+//! Show the full value when a filename or font caption needs an ellipsis.
 use super::{geometry::work_area, scaled, text_width, wide, window_text};
 use crate::theme;
 use std::{cell::RefCell, mem::size_of, path::Path, ptr::null_mut};
@@ -20,6 +20,8 @@ const DISMISS: u32 = WM_APP + 51;
 
 struct Caption {
     dpi: i32,
+    inset: i32,
+    file: bool,
     tip: RefCell<Option<Tip>>,
 }
 
@@ -42,14 +44,24 @@ pub(crate) fn name(path: &str) -> &str {
         .unwrap_or(path)
 }
 
-pub(crate) fn attach(hwnd: HWND, dpi: i32) {
+pub(crate) fn attach_file(hwnd: HWND, dpi: i32) {
+    attach(hwnd, dpi, 0, true);
+}
+
+pub(crate) fn attach_value(hwnd: HWND, dpi: i32, inset: i32) {
+    attach(hwnd, dpi, scaled(inset, dpi), false);
+}
+
+fn attach(hwnd: HWND, dpi: i32, inset: i32, file: bool) {
     let state = Box::into_raw(Box::new(Caption {
         dpi,
+        inset,
+        file,
         tip: RefCell::new(None),
     }));
     unsafe {
         if SetWindowSubclass(hwnd, Some(procedure), 1, state as usize) != 0 {
-            sync_focus(hwnd);
+            sync_focus(hwnd, &*state);
         } else {
             drop(Box::from_raw(state));
         }
@@ -60,7 +72,7 @@ pub(crate) fn dismiss(hwnd: HWND) {
     unsafe { SendMessageW(hwnd, DISMISS, 0, 0) };
 }
 
-fn clipped(hwnd: HWND, value: &str) -> bool {
+fn clipped(hwnd: HWND, state: &Caption, value: &str) -> bool {
     if value.is_empty() {
         return false;
     }
@@ -73,17 +85,21 @@ fn clipped(hwnd: HWND, value: &str) -> bool {
         }
         let font = SendMessageW(hwnd, WM_GETFONT, 0, 0) as HFONT;
         let old = SelectObject(dc, font);
-        let width = text_width(dc, &wide(name(value)));
+        let label = if state.file { name(value) } else { value };
+        let width = text_width(dc, &wide(label));
         SelectObject(dc, old);
         ReleaseDC(hwnd, dc);
-        width > bounds.right
+        width > bounds.right - state.inset
     }
 }
 
-unsafe fn sync_focus(hwnd: HWND) {
+unsafe fn sync_focus(hwnd: HWND, state: &Caption) {
+    if !state.file {
+        return;
+    }
     unsafe {
         let style = GetWindowLongW(hwnd, GWL_STYLE) as u32;
-        let next_style = if clipped(hwnd, &window_text(hwnd)) {
+        let next_style = if clipped(hwnd, state, &window_text(hwnd)) {
             style | WS_TABSTOP
         } else {
             style & !WS_TABSTOP
@@ -138,7 +154,7 @@ fn show(hwnd: HWND, state: &Caption) {
         return;
     }
     let path = window_text(hwnd);
-    if !clipped(hwnd, &path) {
+    if !clipped(hwnd, state, &path) {
         return;
     }
     unsafe {
@@ -190,6 +206,13 @@ fn show(hwnd: HWND, state: &Caption) {
         SetWindowTheme(popup, [0_u16].as_ptr(), [0_u16].as_ptr());
         SendMessageW(popup, WM_SETFONT, font as WPARAM, 0);
         SendMessageW(popup, TTM_SETMAXTIPWIDTH, 0, max_width as LPARAM);
+        let margins = RECT {
+            left: scaled(6, state.dpi),
+            top: scaled(4, state.dpi),
+            right: scaled(6, state.dpi),
+            bottom: scaled(4, state.dpi),
+        };
+        SendMessageW(popup, TTM_SETMARGIN, 0, (&raw const margins) as LPARAM);
         SendMessageW(
             popup,
             TTM_SETTIPBKCOLOR,
@@ -238,9 +261,11 @@ unsafe extern "system" fn procedure(
                 });
             }
             WM_MOUSEHOVER => show(hwnd, state),
-            WM_MOUSELEAVE | DISMISS | WM_KILLFOCUS | WM_SETTEXT | WM_SETFONT
-            | WM_WINDOWPOSCHANGED => hide(state),
-            WM_LBUTTONDOWN if GetWindowLongW(hwnd, GWL_STYLE) as u32 & WS_TABSTOP != 0 => {
+            WM_MOUSELEAVE if GetFocus() != hwnd => hide(state),
+            DISMISS | WM_KILLFOCUS | WM_SETTEXT | WM_SETFONT | WM_WINDOWPOSCHANGED => hide(state),
+            WM_LBUTTONDOWN
+                if state.file && GetWindowLongW(hwnd, GWL_STYLE) as u32 & WS_TABSTOP != 0 =>
+            {
                 SetFocus(hwnd);
                 show(hwnd, state);
             }
@@ -248,14 +273,8 @@ unsafe extern "system" fn procedure(
         }
         let result = DefSubclassProc(hwnd, msg, w, l);
         match msg {
-            WM_SETTEXT | WM_SETFONT | WM_WINDOWPOSCHANGED => sync_focus(hwnd),
+            WM_SETTEXT | WM_SETFONT | WM_WINDOWPOSCHANGED => sync_focus(hwnd, state),
             WM_SETFOCUS => {
-                TrackMouseEvent(&mut TRACKMOUSEEVENT {
-                    cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
-                    dwFlags: TME_LEAVE,
-                    hwndTrack: hwnd,
-                    dwHoverTime: HOVER_DEFAULT,
-                });
                 show(hwnd, state);
                 InvalidateRect(hwnd, std::ptr::null(), 0);
             }

@@ -250,14 +250,11 @@ pub(super) fn create(hwnd: HWND, instance: HINSTANCE, dpi: i32) -> Controls {
                 (about_page, action),
             ]);
         }
-        let family_labels = [("ui.panel_font", 189), ("settings.menu_font", 353)];
-        let mut label_width = 70;
-        for (label, _) in family_labels {
-            label_width = label_width.max(ui::caption_width(hwnd, font, dpi, label));
-        }
-        let family_x = 228 + label_width.min(130) + 6;
-        for (label, y) in family_labels {
-            let caption = control("STATIC", label, 0, 228, y, family_x - 232, 24, 0);
+        for (id, label, y) in [
+            (PANEL_FONT_LABEL, "ui.panel_font", 189),
+            (MENU_FONT_LABEL, "settings.menu_font", 353),
+        ] {
+            let caption = control("STATIC", label, 0, 228, y, 100, 24, id);
             extra_controls.push((4, caption));
         }
         let dividers_label = control(
@@ -277,13 +274,14 @@ pub(super) fn create(hwnd: HWND, instance: HINSTANCE, dpi: i32) -> Controls {
             extra_controls.push((3, button));
         }
         for (id, label, x, y, w, h, page) in [
-            (FONT_FAMILY, "", family_x, 184, 490 - family_x, 34, 4),
-            (MENU_FONT_FAMILY, "", family_x, 348, 490 - family_x, 34, 4),
+            (FONT_FAMILY, "", 350, 184, 140, 34, 4),
+            (MENU_FONT_FAMILY, "", 350, 348, 140, 34, 4),
             (MORE_COLORS, "ui.other_colors", 215, 613, 288, 36, 4),
         ] {
             let button = control("BUTTON", label, WS_TABSTOP, x, y, w, h, id);
             if matches!(id, FONT_FAMILY | MENU_FONT_FAMILY) {
                 SendMessageW(button, WM_SETFONT, small_font as usize, 0);
+                ui::file_tip::attach_value(button, dpi, 18);
             }
             extra_controls.push((page, button));
         }
@@ -569,7 +567,7 @@ fn create_fields(
                             FIELD + index,
                         );
                         SendMessageW(handle, WM_SETFONT, filename_font as usize, 0);
-                        ui::file_tip::attach(handle, dpi);
+                        ui::file_tip::attach_file(handle, dpi);
                         handle
                     } else {
                         let style = ES_AUTOHSCROLL as u32 | WS_TABSTOP;
@@ -663,15 +661,20 @@ fn place_segments(hwnd: HWND, dpi: i32, font: HFONT) {
     );
 }
 
-pub(super) fn dismiss_file_tips() {
-    let Some(filenames) = EDITOR.with(|c| {
+pub(super) fn dismiss_value_tips() {
+    let Some(values) = EDITOR.with(|c| {
         let state = c.borrow();
         let s = state.as_ref()?;
-        Some(["BGFileName", "PopupFileName"].map(|key| s.fields[spec_index(key)].value))
+        Some([
+            s.fields[spec_index("BGFileName")].value,
+            s.fields[spec_index("PopupFileName")].value,
+            unsafe { GetDlgItem(s.hwnd, FONT_FAMILY as i32) },
+            unsafe { GetDlgItem(s.hwnd, MENU_FONT_FAMILY as i32) },
+        ])
     }) else {
         return;
     };
-    for filename in filenames {
-        ui::file_tip::dismiss(filename);
+    for value in values {
+        ui::file_tip::dismiss(value);
     }
 }
