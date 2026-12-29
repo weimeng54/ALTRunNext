@@ -66,9 +66,9 @@ pub(super) fn place(hwnd: HWND, dpi: i32, fields: &[Field]) {
     let (index, divider, bounds) = row("ResultDividerColor");
     let x = bounds.x + 13;
     let swatch_right = bounds.x + bounds.w - 13;
-    let swatch_width = 42;
+    let swatch_width = 38;
     let right = swatch_right - swatch_width - 8;
-    let follow = width(CLEAR + index, 74, 14);
+    let follow = width(CLEAR + index, 74, 12);
     ui::move_action(
         divider.pick,
         BoxRect::new(
@@ -91,7 +91,7 @@ pub(super) fn place(hwnd: HWND, dpi: i32, fields: &[Field]) {
         BoxRect::new(
             x,
             bounds.y + (bounds.h - 21) / 2,
-            right - follow - x - 8,
+            right - follow - x - 6,
             23,
         ),
         dpi,

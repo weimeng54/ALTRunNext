@@ -210,6 +210,7 @@ fn portable_language_pack_is_used_by_settings_and_presets() {
             code,
             scale,
             expected.text("ui.choose"),
+            expected.text("ui.result_divider_color"),
         );
         native_snapshot::save(settings, &format!("language-{code}-{scale}-settings"));
         command(launcher, 18007);
@@ -225,7 +226,14 @@ fn portable_language_pack_is_used_by_settings_and_presets() {
     }
 }
 
-fn assert_settings_actions(settings: HWND, pid: u32, code: &str, scale: &str, choose: &str) {
+fn assert_settings_actions(
+    settings: HWND,
+    pid: u32,
+    code: &str,
+    scale: &str,
+    choose: &str,
+    divider: &str,
+) {
     let index = |key| {
         altrun_probe::preferences::SPECS
             .iter()
@@ -243,9 +251,8 @@ fn assert_settings_actions(settings: HWND, pid: u32, code: &str, scale: &str, ch
                 tab as isize,
             );
         };
-        let check = |id, extra: i32| {
-            let button = GetDlgItem(settings, id);
-            assert_ne!(IsWindowVisible(button), 0, "{code}: invisible button {id}");
+        let check_control = |button, extra: i32| {
+            assert_ne!(IsWindowVisible(button), 0, "{code}: invisible control");
             let caption = wide(&text(button));
             let dc = GetDC(button);
             // The settings process owns its HFONT. Measure with a local copy.
@@ -271,12 +278,13 @@ fn assert_settings_actions(settings: HWND, pid: u32, code: &str, scale: &str, ch
             ReleaseDC(button, dc);
             assert!(
                 extent.cx + extra <= bounds.right,
-                "{code} {scale}: text fits {id} {} ({} in {} px)",
+                "{code} {scale}: text fits {} ({} in {} px)",
                 text(button),
                 extent.cx + extra,
                 bounds.right
             );
         };
+        let check = |id, extra| check_control(GetDlgItem(settings, id), extra);
         page(0);
         let sound = index("PopupFileName");
         assert_eq!(text(GetDlgItem(settings, 2500 + sound)), choose);
@@ -309,6 +317,15 @@ fn assert_settings_actions(settings: HWND, pid: u32, code: &str, scale: &str, ch
         check(2343, 30);
         check(2379, 4);
         check(2600 + index("ResultDividerColor"), 4);
+        check_control(
+            FindWindowExW(
+                settings,
+                null_mut(),
+                wide("Static").as_ptr(),
+                wide(divider).as_ptr(),
+            ),
+            2,
+        );
         page(6);
         for id in 2361..=2363 {
             check(id, 4);
