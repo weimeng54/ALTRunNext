@@ -54,7 +54,7 @@ pub(super) fn place(hwnd: HWND, dpi: i32, fields: &[Field]) {
     }
 
     let font_labels = width(PANEL_FONT_LABEL, 70, 0).max(width(MENU_FONT_LABEL, 70, 0));
-    let font_x = 228 + (font_labels + 8).min(125);
+    let font_x = 228 + (font_labels + 10).min(112);
     for (label, button, y) in [
         (PANEL_FONT_LABEL, FONT_FAMILY, 184),
         (MENU_FONT_LABEL, MENU_FONT_FAMILY, 348),

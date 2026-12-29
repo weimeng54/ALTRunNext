@@ -255,6 +255,7 @@ pub(super) fn create(hwnd: HWND, instance: HINSTANCE, dpi: i32) -> Controls {
             (MENU_FONT_LABEL, "settings.menu_font", 353),
         ] {
             let caption = control("STATIC", label, 0, 228, y, 100, 24, id);
+            SendMessageW(caption, WM_SETFONT, small_font as usize, 0);
             extra_controls.push((4, caption));
         }
         let dividers_label = control(
