@@ -73,16 +73,13 @@ pub(super) fn create(hwnd: HWND, instance: HINSTANCE, dpi: i32) -> Controls {
         }
         let title = control("STATIC", "", 0, 214, 68, 859, 38, 0);
         SendMessageW(title, WM_SETFONT, heading_font as usize, 0);
-        let backup_width =
-            (ui::caption_width(hwnd, font, dpi, "backup.section") + 40).clamp(132, 360);
-        let status_left = 157 + backup_width + 9;
         let status_label = control(
             "STATIC",
             "",
             OWNER_STATIC,
-            status_left,
+            298,
             layout::FOOTER_BUTTON_Y,
-            992 - status_left,
+            694,
             layout::FOOTER_BUTTON_HEIGHT,
             STATUS,
         );
@@ -364,7 +361,7 @@ pub(super) fn create(hwnd: HWND, instance: HINSTANCE, dpi: i32) -> Controls {
         let fields = create_fields(&control, dpi, hotkey_font, filename_font);
         for (label, id, x, width) in [
             ("ui.reset_defaults", 2311, 17, 132),
-            ("backup.section", BACKUP_MENU, 157, backup_width),
+            ("backup.section", BACKUP_MENU, 157, 132),
             ("ui.close", 2314, 1000, 85),
         ] {
             let button = control(
@@ -381,6 +378,7 @@ pub(super) fn create(hwnd: HWND, instance: HINSTANCE, dpi: i32) -> Controls {
                 SendMessageW(button, WM_SETFONT, section_font as usize, 0);
             }
         }
+        place_footer_controls(hwnd, dpi, font);
         let appearance_children = fields
             .iter()
             .filter(|field| field.page == 3)
@@ -658,9 +656,12 @@ const THEME_BUTTONS: [(usize, &str); 3] = [
 const BACKGROUND_BUTTONS: [(usize, &str); 2] =
     [(SEGMENT + 3, "ui.solid"), (SEGMENT + 4, "ui.image")];
 
-pub(super) fn layout_segments(hwnd: HWND) {
-    if let Some((dpi, font)) = EDITOR.with(|c| c.borrow().as_ref().map(|s| (s.dpi, s.small_font))) {
-        place_segments(hwnd, dpi, font);
+pub(super) fn layout_translated_controls(hwnd: HWND) {
+    if let Some((dpi, font, small_font)) =
+        EDITOR.with(|c| c.borrow().as_ref().map(|s| (s.dpi, s.font, s.small_font)))
+    {
+        place_segments(hwnd, dpi, small_font);
+        place_footer_controls(hwnd, dpi, font);
     }
 }
 
@@ -673,4 +674,37 @@ fn place_segments(hwnd: HWND, dpi: i32, font: HFONT) {
         layout::BACKGROUND_SEGMENTS,
         BACKGROUND_BUTTONS,
     );
+}
+
+fn place_footer_controls(hwnd: HWND, dpi: i32, font: HFONT) {
+    let reset_width =
+        (ui::caption_width(hwnd, font, dpi, "ui.reset_defaults") + 24).clamp(132, 260);
+    let backup_width = (ui::caption_width(hwnd, font, dpi, "backup.section") + 40).clamp(132, 360);
+    let reset = 17;
+    let backup = reset + reset_width + 8;
+    let status = backup + backup_width + 9;
+    for (id, x, width) in [
+        (2311, reset, reset_width),
+        (BACKUP_MENU, backup, backup_width),
+        (STATUS, status, 992 - status),
+    ] {
+        let bounds = BoxRect::new(
+            x,
+            layout::FOOTER_BUTTON_Y,
+            width,
+            layout::FOOTER_BUTTON_HEIGHT,
+        )
+        .pixels(dpi);
+        unsafe {
+            SetWindowPos(
+                GetDlgItem(hwnd, id as i32),
+                null_mut(),
+                bounds.left,
+                bounds.top,
+                bounds.right - bounds.left,
+                bounds.bottom - bounds.top,
+                SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOREDRAW,
+            );
+        }
+    }
 }

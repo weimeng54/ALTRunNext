@@ -1111,20 +1111,27 @@ fn complete_native_settings_history_matching_and_instance_regression() {
         select_page(settings_window, 3);
         let system_theme = GetDlgItem(settings_window, 2330);
         let light_theme = GetDlgItem(settings_window, 2331);
-        let caption = wide("Follow system");
-        let dc = GetDC(system_theme);
-        let previous = SelectObject(dc, SendMessageW(system_theme, WM_GETFONT, 0, 0) as HFONT);
-        let mut extent = SIZE::default();
-        assert_ne!(
-            GetTextExtentPoint32W(dc, caption.as_ptr(), caption.len() as i32 - 1, &mut extent),
-            0
-        );
-        SelectObject(dc, previous);
-        ReleaseDC(system_theme, dc);
-        assert_eq!(text(system_theme), "Follow system");
-        let system_bounds = bounds(system_theme);
-        assert!(system_bounds.right - system_bounds.left > extent.cx);
-        assert!(system_bounds.right < bounds(light_theme).left);
+        let backup = GetDlgItem(settings_window, 2312);
+        for (button, label, margin) in [
+            (system_theme, "Follow system", 0),
+            (backup, "Backup and restore", 28),
+        ] {
+            let caption = wide(label);
+            let dc = GetDC(button);
+            let previous = SelectObject(dc, SendMessageW(button, WM_GETFONT, 0, 0) as HFONT);
+            let mut extent = SIZE::default();
+            assert_ne!(
+                GetTextExtentPoint32W(dc, caption.as_ptr(), caption.len() as i32 - 1, &mut extent),
+                0
+            );
+            SelectObject(dc, previous);
+            ReleaseDC(button, dc);
+            assert_eq!(text(button), label);
+            let rect = bounds(button);
+            assert!(rect.right - rect.left > extent.cx + margin);
+        }
+        assert!(bounds(system_theme).right < bounds(light_theme).left);
+        assert!(bounds(backup).right < bounds(GetDlgItem(settings_window, 2303)).left);
         native_snapshot::save(settings_window, "settings-segments-en");
         notify_control(manager, name, EN_KILLFOCUS);
         wait(|| {

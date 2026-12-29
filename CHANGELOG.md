@@ -18,8 +18,8 @@
 
 ### 修复 / Fixed
 
-- 主题和背景的分段选项按当前语言的文字宽度布局，避免「跟随系统」等标签被截断。\
-  The theme and background segments size to their translated labels, avoiding truncation such as “Follow syst...”.
+- 主题与背景分段选项、设置底栏按钮按当前语言的文字宽度布局，避免切换语言后截字。\
+  Theme and background segments and settings footer buttons size to their translated labels, including after a live language change.
 
 ## [1.0.7] - 2026-12-24
 

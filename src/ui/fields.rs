@@ -250,13 +250,27 @@ fn compact_command(
         let target = target.trim_end();
         let budget = available - measure(" ");
         let reserve = measure(arguments).min((budget / 3).max(0));
-        let target = middle_ellipsis(target, budget - reserve, &measure);
+        let target = compact_target(target, budget - reserve, &measure);
         let arguments = middle_ellipsis(arguments, budget - measure(&target), &measure);
         format!("{target} {arguments}")
     } else {
-        middle_ellipsis(command, available, &measure)
+        compact_target(command, available, &measure)
     };
     format!("{label}{command}").into()
+}
+
+fn compact_target(value: &str, width: i32, measure: &impl Fn(&str) -> i32) -> String {
+    let shortened = middle_ellipsis(value, width, measure);
+    if shortened == value {
+        return shortened;
+    }
+    if let Some((start, end)) = shortened.split_once('…')
+        && let Some(left) = start.rfind(['\\', '/'])
+        && let Some(right) = end.find(['\\', '/'])
+    {
+        return format!("{}…{}", &start[..=left], &end[right..]);
+    }
+    shortened
 }
 
 fn middle_ellipsis(value: &str, width: i32, measure: &impl Fn(&str) -> i32) -> String {

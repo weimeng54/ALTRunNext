@@ -29,7 +29,7 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
                     }
                     SendMessageW(tabs, LB_SETCURSEL, page, 0);
                 }
-                controls::layout_segments(hwnd);
+                controls::layout_translated_controls(hwnd);
                 if let Some(selected) = selected {
                     super::form::load_language_choice(field("Lang").value, &selected);
                 }
