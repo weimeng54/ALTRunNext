@@ -18,6 +18,35 @@ use windows_sys::Win32::{
     },
 };
 
+pub(crate) fn action_width(button: HWND, dpi: i32, minimum: i32, chrome: i32) -> i32 {
+    unsafe {
+        let dc = GetDC(button);
+        if dc.is_null() {
+            return minimum;
+        }
+        let old = SelectObject(dc, SendMessageW(button, WM_GETFONT, 0, 0) as HFONT);
+        let pixels = super::text_width(dc, &super::wide(&window_text(button)));
+        SelectObject(dc, old);
+        ReleaseDC(button, dc);
+        minimum.max((pixels * 96 + dpi - 1) / dpi + chrome)
+    }
+}
+
+pub(crate) fn move_action(hwnd: HWND, bounds: super::geometry::BoxRect, dpi: i32) {
+    let rect = bounds.pixels(dpi);
+    unsafe {
+        SetWindowPos(
+            hwnd,
+            std::ptr::null_mut(),
+            rect.left,
+            rect.top,
+            rect.right - rect.left,
+            rect.bottom - rect.top,
+            SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOREDRAW,
+        );
+    }
+}
+
 pub(crate) fn layout_segmented_row<const N: usize>(
     parent: HWND,
     font: HFONT,

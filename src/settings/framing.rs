@@ -5,8 +5,8 @@ use super::*;
 use altrun_probe::preferences::WallpaperFraming;
 
 pub(super) const ZOOM: usize = 2371;
-const RESET: usize = 2372;
-const UNDO: usize = 2373;
+pub(super) const RESET: usize = 2372;
+pub(super) const UNDO: usize = 2373;
 pub(super) const ZOOM_LABEL: usize = 2375;
 pub(super) const DRAG_HINT: usize = 2376;
 pub(super) const ZOOM_VALUE: usize = 2377;

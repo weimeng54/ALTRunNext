@@ -6,6 +6,7 @@ mod buttons;
 mod child;
 pub(crate) mod dialogs;
 mod fields;
+pub(crate) mod file_tip;
 pub(crate) mod geometry;
 pub(crate) mod language;
 pub(crate) mod menu_style;
@@ -17,8 +18,8 @@ pub(crate) mod window_frame;
 mod window_region;
 
 pub(crate) use buttons::{
-    CaptionIcon, button_on, caption_button, caption_close, check_option, layout_segmented_row,
-    menu_button, option_focus_cues, style_caption_close, switch,
+    CaptionIcon, action_width, button_on, caption_button, caption_close, check_option,
+    layout_segmented_row, menu_button, move_action, option_focus_cues, style_caption_close, switch,
 };
 pub(crate) use child::ChildControls;
 pub(crate) use fields::{

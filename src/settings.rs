@@ -31,6 +31,7 @@ use windows_sys::Win32::{
     },
 };
 
+mod action_layout;
 mod colors;
 mod commands;
 mod controls;

@@ -13,6 +13,7 @@ pub(super) fn show_page(page: usize) {
         framing::leave_page(window);
     }
     form::finish_edit(window);
+    controls::dismiss_file_tips();
     if page == 3 && !was_appearance {
         framing::begin_page();
     }

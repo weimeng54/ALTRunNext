@@ -122,7 +122,6 @@
     "ui.wallpaper_zoom": "缩放",
     "ui.wallpaper_drag_hint": "拖动图片调整位置",
     "ui.baidu_search": "百度搜索",
-    "ui.browse": "选图…",
     "ui.browse_command_target": "浏览…",
     "ui.browser_bookmarks_alias_collision": "快捷项“{alias}”已存在。",
     "ui.browser_bookmarks_bad_file": "请选择浏览器导出的收藏夹 HTML 文件。",

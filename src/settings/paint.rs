@@ -304,6 +304,7 @@ pub(super) fn draw(item: &DRAWITEMSTRUCT) {
             }
         } else if item.CtlID as usize == STATUS
             || item.CtlID as usize == FIELD + spec_index("BGFileName")
+            || item.CtlID as usize == FIELD + spec_index("PopupFileName")
         {
             let id = item.CtlID as usize;
             let face = if id == STATUS {
@@ -313,19 +314,9 @@ pub(super) fn draw(item: &DRAWITEMSTRUCT) {
             };
             ui::fill(item.hDC, &item.rcItem, face);
             let value = text(item.hwndItem);
-            let value = if id == FIELD + spec_index("BGFileName") {
-                if value.is_empty() {
-                    crate::localization::tr("ui.no_image_selected")
-                } else {
-                    std::path::Path::new(&value)
-                        .file_name()
-                        .map_or(value.clone(), |name| name.to_string_lossy().into_owned())
-                }
-            } else {
-                value
-            };
             unsafe {
-                let old = SelectObject(item.hDC, s.small_font);
+                let font = SendMessageW(item.hwndItem, WM_GETFONT, 0, 0) as HFONT;
+                let old = SelectObject(item.hDC, font);
                 if id == STATUS {
                     let words = wide(&value);
                     let flags = DT_WORDBREAK | DT_NOPREFIX | DT_END_ELLIPSIS;
@@ -343,7 +334,25 @@ pub(super) fn draw(item: &DRAWITEMSTRUCT) {
                     rect.top += ((rect.bottom - rect.top - height) / 2).max(0);
                     DrawTextW(item.hDC, words.as_ptr(), -1, &mut rect, flags);
                 } else {
-                    ui::line_text(item.hDC, item.rcItem, &value, theme::muted(), 0);
+                    let empty = (value.is_empty() && id == FIELD + spec_index("BGFileName"))
+                        .then(|| localization::tr("ui.no_image_selected"));
+                    ui::line_text(
+                        item.hDC,
+                        item.rcItem,
+                        empty
+                            .as_deref()
+                            .unwrap_or_else(|| ui::file_tip::name(&value)),
+                        theme::muted(),
+                        0,
+                    );
+                    if GetFocus() == item.hwndItem {
+                        ui::rounded_outline(
+                            item.hDC,
+                            item.rcItem,
+                            scaled(4, s.dpi),
+                            theme::accent(),
+                        );
+                    }
                 }
                 SelectObject(item.hDC, old);
             }

@@ -37,6 +37,7 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
             0
         }
         theme::CHANGED => {
+            controls::dismiss_file_tips();
             refresh_style();
             super::appearance::refresh_preview(true);
             0
@@ -263,6 +264,7 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
         WM_ACTIVATE => {
             if w & 65535 == WA_INACTIVE as usize {
                 cancel_capture();
+                controls::dismiss_file_tips();
             }
             unsafe {
                 InvalidateRect(GetDlgItem(hwnd, TITLE_CLOSE as i32), std::ptr::null(), 0);

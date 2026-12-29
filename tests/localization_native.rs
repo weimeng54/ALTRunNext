@@ -9,9 +9,12 @@ mod review_native_support;
 use review_native_support::*;
 use std::{fs, process::Command, ptr::null_mut};
 use windows_sys::Win32::{
-    Foundation::{HWND, RECT},
+    Foundation::{HWND, RECT, SIZE},
     Graphics::Gdi::*,
-    UI::WindowsAndMessaging::*,
+    UI::{
+        Controls::{WM_MOUSEHOVER, WM_MOUSELEAVE},
+        WindowsAndMessaging::*,
+    },
 };
 
 // Compare the presented frame with one clean native draw at the same DPI.
@@ -73,13 +76,15 @@ fn portable_language_pack_is_used_by_settings_and_presets() {
     let exe = root.join("ALTRunNext.exe");
     fs::copy(source, &exe).unwrap();
 
-    for (code, title, theme, scale) in [
-        ("ja", "ALTRunNext · 設定", "light", "100"),
-        ("de", "ALTRunNext · Einstellungen", "dark", "125"),
-        ("fr", "ALTRunNext · Paramètres", "light", "150"),
-        ("ko", "ALTRunNext · 설정", "dark", "200"),
-        ("es", "ALTRunNext · Ajustes", "light", "100"),
-        ("zh-Hant", "ALTRunNext · 設定", "dark", "150"),
+    for (code, theme, scale) in [
+        ("ja", "light", "100"),
+        ("de", "dark", "125"),
+        ("fr", "light", "150"),
+        ("ko", "dark", "200"),
+        ("es", "light", "100"),
+        ("zh-Hant", "dark", "150"),
+        ("en", "light", "200"),
+        ("zh-Hans", "dark", "125"),
     ] {
         let data = root.join("shortcuts.tsv");
         if data.exists() {
@@ -103,6 +108,7 @@ fn portable_language_pack_is_used_by_settings_and_presets() {
         });
         let saved = altrun_probe::library::Snapshot::open(&data).unwrap();
         let expected = altrun_probe::localization::Catalog::load(&languages).resolve(code, []);
+        let title = expected.text("settings.window_title");
         assert_eq!(saved.entries[0].name, expected.text("ui.notepad"));
         command(launcher, 18005);
         let mut settings = null_mut();
@@ -137,6 +143,8 @@ fn portable_language_pack_is_used_by_settings_and_presets() {
                     "fr" => "Français",
                     "ko" => "한국어",
                     "zh-Hant" => "繁體中文",
+                    "en" => "English",
+                    "zh-Hans" => "简体中文",
                     _ => "Español",
                 },
             );
@@ -196,6 +204,13 @@ fn portable_language_pack_is_used_by_settings_and_presets() {
                 wait(|| text(settings) == title);
             }
         }
+        assert_settings_actions(
+            settings,
+            child.0.id(),
+            code,
+            scale,
+            expected.text("ui.choose"),
+        );
         native_snapshot::save(settings, &format!("language-{code}-{scale}-settings"));
         command(launcher, 18007);
         let tabs = unsafe { GetDlgItem(settings, 2301) };
@@ -207,5 +222,109 @@ fn portable_language_pack_is_used_by_settings_and_presets() {
         native_snapshot::save(settings, &format!("language-{code}-{scale}-about"));
         command(settings, 2314);
         wait(|| unsafe { IsWindow(settings) == 0 });
+    }
+}
+
+fn assert_settings_actions(settings: HWND, pid: u32, code: &str, scale: &str, choose: &str) {
+    let index = |key| {
+        altrun_probe::preferences::SPECS
+            .iter()
+            .position(|spec| spec.key == key)
+            .unwrap() as i32
+    };
+    unsafe {
+        let tab = GetDlgItem(settings, 2301);
+        let page = |index| {
+            SendMessageW(tab, LB_SETCURSEL, index, 0);
+            SendMessageW(
+                settings,
+                WM_COMMAND,
+                2301 | ((LBN_SELCHANGE as usize) << 16),
+                tab as isize,
+            );
+        };
+        let check = |id, extra: i32| {
+            let button = GetDlgItem(settings, id);
+            assert_ne!(IsWindowVisible(button), 0, "{code}: invisible button {id}");
+            let caption = wide(&text(button));
+            let dc = GetDC(button);
+            let old = SelectObject(dc, SendMessageW(button, WM_GETFONT, 0, 0) as HFONT);
+            let mut extent = SIZE::default();
+            let mut bounds = RECT::default();
+            GetTextExtentPoint32W(dc, caption.as_ptr(), caption.len() as i32 - 1, &mut extent);
+            GetClientRect(button, &mut bounds);
+            SelectObject(dc, old);
+            ReleaseDC(button, dc);
+            assert!(
+                extent.cx + extra <= bounds.right,
+                "{code} {scale}: text fits {id} {} ({} in {} px)",
+                text(button),
+                extent.cx + extra,
+                bounds.right
+            );
+        };
+        page(0);
+        let sound = index("PopupFileName");
+        assert_eq!(text(GetDlgItem(settings, 2500 + sound)), choose);
+        check(2500 + sound, 4);
+        if code == "de" {
+            assert_file_tip(settings, pid, 2400 + sound, "sound", "wav");
+        }
+        page(1);
+        for key in ["HotKey1", "HotKey2", "LastItemHotKey"] {
+            check(2600 + index(key), 4);
+        }
+        page(3);
+        for id in 2330..=2334 {
+            check(id, 4);
+        }
+        command(settings, 2333);
+        check(2354, 23);
+        command(settings, 2334);
+        let image = index("BGFileName");
+        assert_eq!(text(GetDlgItem(settings, 2500 + image)), choose);
+        check(2500 + image, 4);
+        check(2372, 4);
+        check(2373, 4);
+        if code == "es" {
+            assert_file_tip(settings, pid, 2400 + image, "wallpaper", "png");
+        }
+        page(4);
+        check(2343, 30);
+        check(2379, 4);
+        check(2600 + index("ResultDividerColor"), 4);
+        page(6);
+        for id in 2361..=2363 {
+            check(id, 4);
+        }
+        for (id, extra) in [(2311, 4), (2312, 24), (2314, 4)] {
+            check(id, extra);
+        }
+        page(0);
+    }
+}
+
+unsafe fn assert_file_tip(settings: HWND, pid: u32, id: i32, fixture: &str, extension: &str) {
+    unsafe {
+        let value = GetDlgItem(settings, id);
+        let path = format!(
+            r"C:\Synthetic data\{fixture} with a long name for the filename tooltip verification.{extension}"
+        );
+        let tip = || window("tooltips_class32", pid);
+        set(value, &path);
+        assert_ne!(GetWindowLongW(value, GWL_STYLE) as u32 & WS_TABSTOP, 0);
+        SendMessageW(value, WM_MOUSEHOVER, 0, (6 << 16) | 6);
+        assert_ne!(IsWindowVisible(tip()), 0);
+        native_snapshot::save(tip(), &format!("filename-tip-{fixture}"));
+        SendMessageW(value, WM_MOUSELEAVE, 0, 0);
+        assert_eq!(IsWindowVisible(tip()), 0);
+        SendMessageW(value, WM_SETFOCUS, 0, 0);
+        assert_ne!(IsWindowVisible(tip()), 0);
+        SendMessageW(value, WM_KILLFOCUS, 0, 0);
+        assert_eq!(IsWindowVisible(tip()), 0);
+        set(value, &format!("short.{extension}"));
+        assert_eq!(GetWindowLongW(value, GWL_STYLE) as u32 & WS_TABSTOP, 0);
+        SendMessageW(value, WM_MOUSEHOVER, 0, (6 << 16) | 6);
+        assert_eq!(IsWindowVisible(tip()), 0);
     }
 }

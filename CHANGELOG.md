@@ -11,6 +11,9 @@
 - 「字体与颜色」可撤销本次配色调整，恢复进入该页时的配色。\
   Fonts and Colors can restore the colors from when the page was opened.
 
+- 设置页中被省略的背景图和提示音文件名可通过悬停或键盘聚焦查看完整路径。\
+  Hover over or focus a shortened wallpaper or sound filename in Settings to see its full path.
+
 ### 变更 / Changed
 
 - 启动面板从中间省略过长的命令，优先显示文件名和参数。搜索时，较长的快捷项可以使用名称列的空余宽度。\
@@ -18,8 +21,8 @@
 
 ### 修复 / Fixed
 
-- 主题与背景分段选项、设置底栏按钮按当前语言的文字宽度布局，避免切换语言后截字。\
-  Theme and background segments and settings footer buttons size to their translated labels, including after a live language change.
+- 设置页的操作按钮按当前语言测量并重新布局，切换语言后优先完整显示按钮文案。背景图和提示音共用「选择…」。\
+  Settings action buttons size to their translated labels on opening and after a language switch. Wallpaper and sound pickers share the same Choose action.
 
 ## [1.0.7] - 2026-12-24
 
