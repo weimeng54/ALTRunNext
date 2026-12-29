@@ -388,9 +388,10 @@ pub(super) fn draw(item: &DRAWITEMSTRUCT) {
                 );
             }
             ui::row_focus(item, &bounds);
-            bounds.left += scaled(15, s.dpi);
+            bounds.left += scaled(layout::NAV_LABEL_INSET, s.dpi);
             unsafe {
-                let old = SelectObject(item.hDC, s.font);
+                let font = SendMessageW(item.hwndItem, WM_GETFONT, 0, 0) as HFONT;
+                let old = SelectObject(item.hDC, font);
                 ui::line_text(
                     item.hDC,
                     bounds,

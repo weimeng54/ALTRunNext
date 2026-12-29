@@ -382,7 +382,7 @@
     "ui.shortcut_row_detail": "Launch item {row}: {detail}",
     "ui.shortcuts": "Launch items",
     "ui.shortcuts_cannot_contain_line_breaks_tabs_or": "Launch items cannot contain line breaks, tabs or null characters.",
-    "ui.show_command_line": "Show command preview",
+    "ui.show_command_line": "Command preview",
     "ui.show_launcher": "Show launcher",
     "ui.show_panel_at_startup": "Show panel at startup",
     "ui.show_result_dividers": "Show dividers",

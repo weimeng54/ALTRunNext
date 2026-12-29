@@ -5,6 +5,8 @@
 pub(super) use crate::ui::geometry::{BoxRect, CAPTION, FOOTER, HEIGHT, WIDTH};
 
 pub const RAIL: i32 = 186;
+pub const NAV_WIDTH: i32 = 160;
+pub const NAV_LABEL_INSET: i32 = 15;
 pub const CONTENT: i32 = 214;
 pub const RIGHT: i32 = 524;
 pub const PREVIEW: BoxRect = BoxRect::new(RIGHT, 180, 549, 246);

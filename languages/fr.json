@@ -382,7 +382,7 @@
     "ui.shortcut_row_detail": "Élément {row} : {detail}",
     "ui.shortcuts": "Éléments de lancement",
     "ui.shortcuts_cannot_contain_line_breaks_tabs_or": "Un élément de lancement ne peut pas contenir de saut de ligne, de tabulation ou de caractère nul.",
-    "ui.show_command_line": "Afficher l’aperçu de la commande",
+    "ui.show_command_line": "Aperçu de la commande",
     "ui.show_launcher": "Afficher le lanceur",
     "ui.show_panel_at_startup": "Afficher le lanceur au démarrage",
     "ui.show_result_dividers": "Afficher les séparateurs",

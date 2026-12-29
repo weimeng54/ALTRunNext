@@ -382,7 +382,7 @@
     "ui.shortcut_row_detail": "Eintrag {row}: {detail}",
     "ui.shortcuts": "Starteinträge",
     "ui.shortcuts_cannot_contain_line_breaks_tabs_or": "Starteintrage dürfen keine Zeilenumbrüche, Tabulatoren oder Nullzeichen enthalten.",
-    "ui.show_command_line": "Befehlsvorschau anzeigen",
+    "ui.show_command_line": "Befehlsvorschau",
     "ui.show_launcher": "Starter anzeigen",
     "ui.show_panel_at_startup": "Starter beim Start anzeigen",
     "ui.show_result_dividers": "Trennlinien anzeigen",

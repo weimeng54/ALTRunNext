@@ -382,7 +382,7 @@
     "ui.shortcut_row_detail": "第 {row} 项：{detail}",
     "ui.shortcuts": "启动项",
     "ui.shortcuts_cannot_contain_line_breaks_tabs_or": "启动项不能包含换行、制表符或空字符",
-    "ui.show_command_line": "显示命令预览",
+    "ui.show_command_line": "命令预览",
     "ui.show_launcher": "打开启动面板",
     "ui.show_panel_at_startup": "启动时显示面板",
     "ui.show_result_dividers": "显示分隔线",

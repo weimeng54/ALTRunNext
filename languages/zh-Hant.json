@@ -382,7 +382,7 @@
     "ui.shortcut_row_detail": "第 {row} 項：{detail}",
     "ui.shortcuts": "啟動項目",
     "ui.shortcuts_cannot_contain_line_breaks_tabs_or": "啟動項目不能包含換行、定位字元或空字元",
-    "ui.show_command_line": "顯示指令預覽",
+    "ui.show_command_line": "指令預覽",
     "ui.show_launcher": "開啟啟動面板",
     "ui.show_panel_at_startup": "啟動時顯示面板",
     "ui.show_result_dividers": "顯示分隔線",

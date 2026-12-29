@@ -382,7 +382,7 @@
     "ui.shortcut_row_detail": "項目 {row}：{detail}",
     "ui.shortcuts": "起動項目",
     "ui.shortcuts_cannot_contain_line_breaks_tabs_or": "起動項目に改行、タブ、ヌル文字を含めることはできません。",
-    "ui.show_command_line": "コマンドのプレビューを表示",
+    "ui.show_command_line": "コマンドのプレビュー",
     "ui.show_launcher": "ランチャーを表示",
     "ui.show_panel_at_startup": "起動時にランチャーを表示",
     "ui.show_result_dividers": "区切り線を表示",

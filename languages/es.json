@@ -382,7 +382,7 @@
     "ui.shortcut_row_detail": "Elemento {row}: {detail}",
     "ui.shortcuts": "Elementos de inicio",
     "ui.shortcuts_cannot_contain_line_breaks_tabs_or": "Los accesos no pueden contener saltos de línea, tabulaciones ni caracteres nulos.",
-    "ui.show_command_line": "Mostrar vista previa del comando",
+    "ui.show_command_line": "Vista previa del comando",
     "ui.show_launcher": "Mostrar lanzador",
     "ui.show_panel_at_startup": "Mostrar el panel al iniciar",
     "ui.show_result_dividers": "Mostrar separadores",

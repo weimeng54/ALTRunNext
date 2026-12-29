@@ -53,7 +53,7 @@ pub(super) fn create(hwnd: HWND, instance: HINSTANCE, dpi: i32) -> Controls {
                 | (LBS_OWNERDRAWFIXED | LBS_HASSTRINGS | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT) as u32,
             13,
             67,
-            160,
+            layout::NAV_WIDTH,
             315,
             TAB,
         );
@@ -64,13 +64,14 @@ pub(super) fn create(hwnd: HWND, instance: HINSTANCE, dpi: i32) -> Controls {
             null_mut(),
             0,
             0,
-            scaled(160, dpi),
+            scaled(layout::NAV_WIDTH, dpi),
             tab_height * PAGES.len() as i32,
             SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
         );
         for page in PAGES {
             SendMessageW(tabs, LB_ADDSTRING, 0, ui(page.name).as_ptr() as isize);
         }
+        fit_nav_labels(tabs, dpi, font, small_font);
         let title = control("STATIC", "", 0, 214, 68, 859, 38, 0);
         SendMessageW(title, WM_SETFONT, heading_font as usize, 0);
         let status_label = control(
@@ -353,7 +354,7 @@ pub(super) fn create(hwnd: HWND, instance: HINSTANCE, dpi: i32) -> Controls {
             );
             extra_controls.push((3, chip));
         }
-        let fields = create_fields(&control, dpi, hotkey_font, filename_font);
+        let fields = create_fields(&control, dpi, hotkey_font, filename_font, small_font);
         for (label, id, x, width) in [
             ("ui.reset_defaults", 2311, 17, 132),
             ("backup.section", BACKUP_MENU, 157, 132),
@@ -412,6 +413,7 @@ fn create_fields(
     dpi: i32,
     hotkey_font: HFONT,
     filename_font: HFONT,
+    small_font: HFONT,
 ) -> Vec<Field> {
     unsafe {
         let mut fields = vec![
@@ -492,6 +494,9 @@ fn create_fields(
                                 _ => 0,
                             },
                         );
+                        if matches!(*key, "MenuFont" | "ResultDividerColor") {
+                            SendMessageW(field.label, WM_SETFONT, small_font as usize, 0);
+                        }
                     }
                     field.value = if hotkey {
                         let handle = control(
@@ -622,6 +627,7 @@ fn create_fields(
                                 27,
                                 CLEAR + index,
                             );
+                            SendMessageW(field.clear, WM_SETFONT, small_font as usize, 0);
                         }
                     }
                 }
@@ -643,12 +649,24 @@ const BACKGROUND_BUTTONS: [(usize, &str); 2] =
     [(SEGMENT + 3, "ui.solid"), (SEGMENT + 4, "ui.image")];
 
 pub(super) fn layout_translated_controls(hwnd: HWND) {
-    if let Some((dpi, small_font)) =
-        EDITOR.with(|c| c.borrow().as_ref().map(|s| (s.dpi, s.small_font)))
-    {
+    if let Some((dpi, tabs, font, small_font)) = EDITOR.with(|c| {
+        c.borrow()
+            .as_ref()
+            .map(|s| (s.dpi, s.tabs, s.font, s.small_font))
+    }) {
+        fit_nav_labels(tabs, dpi, font, small_font);
         place_segments(hwnd, dpi, small_font);
         action_layout::place(hwnd, dpi, &fields());
     }
+}
+
+fn fit_nav_labels(tabs: HWND, dpi: i32, font: HFONT, small_font: HFONT) {
+    let available = layout::NAV_WIDTH - layout::NAV_LABEL_INSET - 3;
+    let tight = PAGES
+        .iter()
+        .any(|page| ui::caption_width(tabs, font, dpi, page.name) > available);
+    let font = if tight { small_font } else { font };
+    unsafe { SendMessageW(tabs, WM_SETFONT, font as usize, 0) };
 }
 
 fn place_segments(hwnd: HWND, dpi: i32, font: HFONT) {
