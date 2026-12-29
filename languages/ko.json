@@ -118,7 +118,7 @@
     "ui.background_image": "배경 이미지",
     "ui.wallpaper_framing": "이미지 구도",
     "ui.reset_wallpaper_framing": "구도 초기화",
-    "ui.undo_wallpaper_framing": "이번 조정 되돌리기",
+    "ui.undo_session_changes": "이번 조정 되돌리기",
     "ui.wallpaper_zoom": "확대/축소",
     "ui.wallpaper_drag_hint": "이미지를 끌어서 위치 조정",
     "ui.baidu_search": "바이두 검색",

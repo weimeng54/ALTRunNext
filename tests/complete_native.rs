@@ -584,9 +584,27 @@ fn settings_design(hwnd: HWND) {
             native_snapshot::save(hwnd, &format!("settings-image-{theme}"));
             command(hwnd, 2333);
             select_page(hwnd, 4);
+            let undo_colors = GetDlgItem(hwnd, 2379);
+            let custom_color = setting(hwnd, "UseCustomTextColor");
+            let original_color = SendMessageW(custom_color, BM_GETCHECK, 0, 0);
+            assert_ne!(IsWindowVisible(undo_colors), 0);
+            assert_eq!(IsWindowEnabled(undo_colors), 0);
+            SendMessageW(custom_color, BM_CLICK, 0, 0);
+            assert_ne!(
+                SendMessageW(custom_color, BM_GETCHECK, 0, 0),
+                original_color
+            );
+            assert_ne!(IsWindowEnabled(undo_colors), 0);
             let title = setting(hwnd, "TitleFont");
             let size = text(title).parse::<i32>().unwrap();
             SendMessageW(title, WM_KEYDOWN, 0x26, 0);
+            assert_eq!(text(title), (size + 1).to_string());
+            command(hwnd, 2379);
+            assert_eq!(
+                SendMessageW(custom_color, BM_GETCHECK, 0, 0),
+                original_color
+            );
+            assert_eq!(IsWindowEnabled(undo_colors), 0);
             assert_eq!(text(title), (size + 1).to_string());
             SendMessageW(title, WM_KEYDOWN, 0x28, 0);
             assert_eq!(text(title), size.to_string());
@@ -1090,6 +1108,24 @@ fn complete_native_settings_history_matching_and_instance_regression() {
         });
         assert_eq!(text(name), "Synthetic unconfirmed field");
         assert_eq!(std::fs::read(&data).unwrap(), disk_before);
+        select_page(settings_window, 3);
+        let system_theme = GetDlgItem(settings_window, 2330);
+        let light_theme = GetDlgItem(settings_window, 2331);
+        let caption = wide("Follow system");
+        let dc = GetDC(system_theme);
+        let previous = SelectObject(dc, SendMessageW(system_theme, WM_GETFONT, 0, 0) as HFONT);
+        let mut extent = SIZE::default();
+        assert_ne!(
+            GetTextExtentPoint32W(dc, caption.as_ptr(), caption.len() as i32 - 1, &mut extent),
+            0
+        );
+        SelectObject(dc, previous);
+        ReleaseDC(system_theme, dc);
+        assert_eq!(text(system_theme), "Follow system");
+        let system_bounds = bounds(system_theme);
+        assert!(system_bounds.right - system_bounds.left > extent.cx);
+        assert!(system_bounds.right < bounds(light_theme).left);
+        native_snapshot::save(settings_window, "settings-segments-en");
         notify_control(manager, name, EN_KILLFOCUS);
         wait(|| {
             altrun_probe::library::Snapshot::open(&data).is_ok_and(|saved| {

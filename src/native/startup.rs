@@ -248,10 +248,11 @@ pub(crate) fn run() -> Result<(), String> {
             16,
             1005,
         );
-        for edit in [command, inline_error] {
-            if !edit.is_null() {
-                crate::ui::buffer_edit_selection(edit);
-            }
+        if !command.is_null() {
+            crate::ui::style_command_preview(command);
+        }
+        if !inline_error.is_null() {
+            crate::ui::buffer_edit_selection(inline_error);
         }
         ShowWindow(inline_error, SW_HIDE);
         let error_font = make_font(12, 400, "Microsoft YaHei UI", dpi);
@@ -292,6 +293,7 @@ pub(crate) fn run() -> Result<(), String> {
                 sound_sender,
                 input_paper,
                 alias_font,
+                alias_divider: scaled(146, dpi),
                 font_colours: [theme::text(); 3],
                 buttons,
                 skin: None,

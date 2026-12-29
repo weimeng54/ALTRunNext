@@ -118,7 +118,7 @@
     "ui.background_image": "Imagen de fondo",
     "ui.wallpaper_framing": "Encuadre de imagen",
     "ui.reset_wallpaper_framing": "Restablecer",
-    "ui.undo_wallpaper_framing": "Deshacer ajustes",
+    "ui.undo_session_changes": "Deshacer ajustes",
     "ui.wallpaper_zoom": "Zoom",
     "ui.wallpaper_drag_hint": "Arrastra la imagen para moverla",
     "ui.baidu_search": "Búsqueda de Baidu",

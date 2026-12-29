@@ -508,7 +508,7 @@ pub(super) unsafe extern "system" fn window_proc(
                     s.result_dividers.draw(
                         d.hDC,
                         d.rcItem,
-                        [scaled(30, s.dpi), scaled(146, s.dpi)],
+                        [scaled(30, s.dpi), s.alias_divider],
                         s.dpi,
                         selected,
                         (d.itemID as usize + 1) < s.hits.len(),
@@ -553,7 +553,7 @@ pub(super) unsafe extern "system" fn window_proc(
                     let mut rect = RECT {
                         left: scaled(34, s.dpi),
                         top: d.rcItem.top,
-                        right: scaled(143, s.dpi),
+                        right: s.alias_divider - scaled(3, s.dpi),
                         bottom: d.rcItem.bottom,
                     };
                     DrawTextW(
@@ -564,7 +564,7 @@ pub(super) unsafe extern "system" fn window_proc(
                         DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX,
                     );
                     SelectObject(d.hDC, s.font);
-                    rect.left = scaled(150, s.dpi);
+                    rect.left = s.alias_divider + scaled(4, s.dpi);
                     rect.right = d.rcItem.right - scaled(3, s.dpi);
                     DrawTextW(
                         d.hDC,

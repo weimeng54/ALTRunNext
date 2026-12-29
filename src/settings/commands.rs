@@ -9,6 +9,10 @@ pub(super) fn handle_command(hwnd: HWND, w: WPARAM, l: LPARAM) -> LRESULT {
     if backup::busy() {
         return 0;
     }
+    if code == BN_CLICKED && id == colors::UNDO {
+        colors::undo(hwnd);
+        return 0;
+    }
     if code == BN_CLICKED && framing::command(hwnd, id) {
         return 0;
     }

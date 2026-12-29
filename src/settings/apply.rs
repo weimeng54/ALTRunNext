@@ -90,6 +90,7 @@ pub(super) fn submit(prefs: Preferences) {
         Some(s.hwnd)
     });
     if let Some(hwnd) = window {
+        colors::sync(hwnd);
         status("");
         dispatch(hwnd);
     }
@@ -160,6 +161,7 @@ pub(super) fn completed(hwnd: HWND) {
     let failed = failure.is_some();
     if let Some((before, corrected, detail)) = failure {
         form::restore_fields(&before, &corrected);
+        colors::sync(hwnd);
         update_preview();
         let message =
             localization::message("ui.changes_were_not_saved_detail", &[("detail", &detail)]);

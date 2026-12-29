@@ -118,7 +118,7 @@
     "ui.background_image": "背景图片",
     "ui.wallpaper_framing": "图片构图",
     "ui.reset_wallpaper_framing": "重置构图",
-    "ui.undo_wallpaper_framing": "撤销本次调整",
+    "ui.undo_session_changes": "撤销本次调整",
     "ui.wallpaper_zoom": "缩放",
     "ui.wallpaper_drag_hint": "拖动图片调整位置",
     "ui.baidu_search": "百度搜索",

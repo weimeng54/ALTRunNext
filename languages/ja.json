@@ -118,7 +118,7 @@
     "ui.background_image": "背景画像",
     "ui.wallpaper_framing": "画像の構図",
     "ui.reset_wallpaper_framing": "構図をリセット",
-    "ui.undo_wallpaper_framing": "今回の調整を戻す",
+    "ui.undo_session_changes": "今回の調整を戻す",
     "ui.wallpaper_zoom": "拡大・縮小",
     "ui.wallpaper_drag_hint": "画像をドラッグして位置を調整",
     "ui.baidu_search": "Baidu 検索",

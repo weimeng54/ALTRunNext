@@ -64,7 +64,7 @@ pub(super) fn create(
 ) {
     for (key, id, x, width) in [
         ("ui.reset_wallpaper_framing", RESET, 226, 112),
-        ("ui.undo_wallpaper_framing", UNDO, 346, 146),
+        ("ui.undo_session_changes", UNDO, 346, 146),
     ] {
         control("BUTTON", key, WS_TABSTOP, x, 511, width, 33, id);
     }

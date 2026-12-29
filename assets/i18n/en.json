@@ -118,7 +118,7 @@
     "ui.background_image": "Background image",
     "ui.wallpaper_framing": "Image framing",
     "ui.reset_wallpaper_framing": "Reset framing",
-    "ui.undo_wallpaper_framing": "Undo this session",
+    "ui.undo_session_changes": "Undo this session",
     "ui.wallpaper_zoom": "Zoom",
     "ui.wallpaper_drag_hint": "Drag the image to reposition it",
     "ui.baidu_search": "Baidu Search",

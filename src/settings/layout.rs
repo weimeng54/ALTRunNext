@@ -9,6 +9,11 @@ pub const CONTENT: i32 = 214;
 pub const RIGHT: i32 = 524;
 pub const PREVIEW: BoxRect = BoxRect::new(RIGHT, 180, 549, 246);
 pub const IMAGE_BACKGROUND: BoxRect = BoxRect::new(CONTENT, 284, 290, 274);
+pub const COLORS_PAGE: usize = 4;
+pub const COLOR_CARD: BoxRect = BoxRect::new(CONTENT, 469, 290, 132);
+pub const COLOR_UNDO: BoxRect = BoxRect::new(CONTENT + 128, 437, COLOR_CARD.w - 128, 26);
+pub const THEME_SEGMENTS: BoxRect = BoxRect::new(226, 191, 266, 38);
+pub const BACKGROUND_SEGMENTS: BoxRect = BoxRect::new(226, 295, 266, 38);
 pub const EXTRA_COLORS: BoxRect = BoxRect::new(RIGHT, 478, 549, 161);
 pub const ABOUT_PAGE: usize = 6;
 pub const HOTKEYS_PAGE: usize = 1;
@@ -81,12 +86,7 @@ pub const CARDS: &[Card] = &[
         BoxRect::new(CONTENT, 180, 290, 247),
         &[41, 82, 123, 164, 205],
     ),
-    card(
-        4,
-        "ui.colors",
-        BoxRect::new(CONTENT, 469, 290, 132),
-        &[44, 88],
-    ),
+    card(COLORS_PAGE, "ui.colors", COLOR_CARD, &[44, 88]),
     card(
         5,
         "ui.launcher",

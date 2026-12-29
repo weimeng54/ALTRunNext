@@ -31,6 +31,7 @@ use windows_sys::Win32::{
     },
 };
 
+mod colors;
 mod commands;
 mod controls;
 mod pages;
@@ -249,6 +250,7 @@ struct Editor {
     page: usize,
     height: i32,
     more_colors: bool,
+    original_colors: Option<colors::Snapshot>,
     preview: Preview,
     preview_controls: [HWND; 3],
     preview_font: HFONT,

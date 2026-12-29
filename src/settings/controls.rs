@@ -142,7 +142,11 @@ pub(super) fn create(hwnd: HWND, instance: HINSTANCE, dpi: i32) -> Controls {
                 0,
                 card.bounds.x,
                 card.bounds.y - 28,
-                card.bounds.w,
+                if card.title == "ui.colors" {
+                    layout::COLOR_UNDO.x - card.bounds.x - 8
+                } else {
+                    card.bounds.w
+                },
                 21,
                 0,
             );
@@ -274,23 +278,36 @@ pub(super) fn create(hwnd: HWND, instance: HINSTANCE, dpi: i32) -> Controls {
             0,
         );
         extra_controls.push((3, dividers_label));
+        for (id, label) in THEME_BUTTONS.into_iter().chain(BACKGROUND_BUTTONS) {
+            let button = control("BUTTON", label, WS_TABSTOP, 0, 0, 1, 1, id);
+            SendMessageW(button, WM_SETFONT, small_font as usize, 0);
+            extra_controls.push((3, button));
+        }
         for (id, label, x, y, w, h, page) in [
-            (SEGMENT, "settings.follow_system", 230, 195, 84, 30, 3),
-            (SEGMENT + 1, "ui.light", 317, 195, 84, 30, 3),
-            (SEGMENT + 2, "ui.dark", 404, 195, 84, 30, 3),
-            (SEGMENT + 3, "ui.solid", 230, 299, 128, 30, 3),
-            (SEGMENT + 4, "ui.image", 361, 299, 127, 30, 3),
             (FONT_FAMILY, "", family_x, 184, 490 - family_x, 34, 4),
             (MENU_FONT_FAMILY, "", family_x, 348, 490 - family_x, 34, 4),
             (MORE_COLORS, "ui.other_colors", 215, 613, 288, 36, 4),
         ] {
             let button = control("BUTTON", label, WS_TABSTOP, x, y, w, h, id);
-            if (SEGMENT..SEGMENT + 5).contains(&id) || matches!(id, FONT_FAMILY | MENU_FONT_FAMILY)
-            {
+            if matches!(id, FONT_FAMILY | MENU_FONT_FAMILY) {
                 SendMessageW(button, WM_SETFONT, small_font as usize, 0);
             }
             extra_controls.push((page, button));
         }
+        let undo = layout::COLOR_UNDO;
+        let undo_button = control(
+            "BUTTON",
+            "ui.undo_session_changes",
+            WS_TABSTOP,
+            undo.x,
+            undo.y,
+            undo.w,
+            undo.h,
+            colors::UNDO,
+        );
+        SendMessageW(undo_button, WM_SETFONT, small_font as usize, 0);
+        extra_controls.push((layout::COLORS_PAGE, undo_button));
+        place_segments(hwnd, dpi, small_font);
         let thumbnail = control("STATIC", "", 0x0d, 227, 347, 29, 26, IMAGE_THUMB);
         extra_controls.push((3, thumbnail));
         let strength = control(
@@ -630,4 +647,30 @@ fn create_fields(
         }
         fields
     }
+}
+
+const THEME_BUTTONS: [(usize, &str); 3] = [
+    (SEGMENT, "settings.follow_system"),
+    (SEGMENT + 1, "ui.light"),
+    (SEGMENT + 2, "ui.dark"),
+];
+
+const BACKGROUND_BUTTONS: [(usize, &str); 2] =
+    [(SEGMENT + 3, "ui.solid"), (SEGMENT + 4, "ui.image")];
+
+pub(super) fn layout_segments(hwnd: HWND) {
+    if let Some((dpi, font)) = EDITOR.with(|c| c.borrow().as_ref().map(|s| (s.dpi, s.small_font))) {
+        place_segments(hwnd, dpi, font);
+    }
+}
+
+fn place_segments(hwnd: HWND, dpi: i32, font: HFONT) {
+    ui::layout_segmented_row(hwnd, font, dpi, layout::THEME_SEGMENTS, THEME_BUTTONS);
+    ui::layout_segmented_row(
+        hwnd,
+        font,
+        dpi,
+        layout::BACKGROUND_SEGMENTS,
+        BACKGROUND_BUTTONS,
+    );
 }

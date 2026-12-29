@@ -215,6 +215,8 @@ pub(super) fn draw(item: &DRAWITEMSTRUCT) {
         } else {
             let background = if matches!(id, 2311 | 2314) {
                 theme::chrome()
+            } else if id == colors::UNDO {
+                theme::surface()
             } else {
                 theme::control_surface()
             };
@@ -528,10 +530,7 @@ pub(super) fn paint_settings(hwnd: HWND, dc: HDC) {
             }
         }
         if page == 3 {
-            for segment in [
-                BoxRect::new(226, 191, 266, 38),
-                BoxRect::new(226, 295, 266, 38),
-            ] {
+            for segment in [layout::THEME_SEGMENTS, layout::BACKGROUND_SEGMENTS] {
                 ui::rounded(
                     dc,
                     segment.pixels(dpi),

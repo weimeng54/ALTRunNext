@@ -18,6 +18,50 @@ use windows_sys::Win32::{
     },
 };
 
+pub(crate) fn layout_segmented_row<const N: usize>(
+    parent: HWND,
+    font: HFONT,
+    dpi: i32,
+    group: super::geometry::BoxRect,
+    buttons: [(usize, &str); N],
+) {
+    const INSET: i32 = 4;
+    const GAP: i32 = 3;
+    let count = N as i32;
+    let available = group.w - 2 * INSET - GAP * (count - 1);
+    let minimum = buttons.map(|(_, label)| super::caption_width(parent, font, dpi, label) + 12);
+    let equal = available / count;
+    let needed: i32 = minimum.iter().sum();
+    let mut remaining = available;
+    let mut x = group.x + INSET;
+    for (index, (id, _)) in buttons.into_iter().enumerate() {
+        let width = if index + 1 == N {
+            remaining
+        } else if minimum.iter().all(|width| *width <= equal) {
+            equal
+        } else if needed <= available {
+            minimum[index] + (available - needed) / count
+        } else {
+            minimum[index] * available / needed
+        };
+        let rect = super::geometry::BoxRect::new(x, group.y + INSET, width, group.h - 2 * INSET)
+            .pixels(dpi);
+        unsafe {
+            SetWindowPos(
+                GetDlgItem(parent, id as i32),
+                std::ptr::null_mut(),
+                rect.left,
+                rect.top,
+                rect.right - rect.left,
+                rect.bottom - rect.top,
+                SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOREDRAW,
+            );
+        }
+        remaining -= width;
+        x += width + GAP;
+    }
+}
+
 pub fn button_on(item: &DRAWITEMSTRUCT, primary: bool, backdrop: u32, dpi: i32) {
     draw_button(
         item,

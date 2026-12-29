@@ -226,31 +226,37 @@ pub(super) fn render_results(reset_scroll: bool) {
         dpi,
         show_command,
     };
-    let (list, empty, show_empty, dirty, virtual_results, labels, resize) = STATE.with(|c| {
-        let mut state = c.borrow_mut();
-        let s = state.as_mut().unwrap();
-        let dirty = std::mem::take(&mut s.list_dirty);
-        let labels = if dirty && !s.virtual_results {
-            s.hits
-                .iter()
-                .map(|&i| result_label(&s.entries[i]))
-                .collect::<Vec<_>>()
-        } else {
-            Vec::new()
-        };
-        let resize = s.layout != Some(layout);
-        s.layout = Some(layout);
-        (
-            s.list,
-            s.empty,
-            count == 0 && s.enabled && !s.current_query.trim().is_empty(),
-            dirty,
-            s.virtual_results,
-            labels,
-            resize,
-        )
-    });
+    let alias_divider = alias_divider(hwnd, width, dpi, max_rows);
+    let (list, empty, show_empty, dirty, virtual_results, labels, resize, columns_changed) = STATE
+        .with(|c| {
+            let mut state = c.borrow_mut();
+            let s = state.as_mut().unwrap();
+            let dirty = std::mem::take(&mut s.list_dirty);
+            let labels = if dirty && !s.virtual_results {
+                s.hits
+                    .iter()
+                    .map(|&i| result_label(&s.entries[i]))
+                    .collect::<Vec<_>>()
+            } else {
+                Vec::new()
+            };
+            let resize = s.layout != Some(layout);
+            s.layout = Some(layout);
+            (
+                s.list,
+                s.empty,
+                count == 0 && s.enabled && !s.current_query.trim().is_empty(),
+                dirty,
+                s.virtual_results,
+                labels,
+                resize,
+                std::mem::replace(&mut s.alias_divider, alias_divider) != alias_divider,
+            )
+        });
     unsafe {
+        if columns_changed {
+            InvalidateRect(list, std::ptr::null(), 0);
+        }
         if dirty {
             SendMessageW(list, WM_SETREDRAW, 0, 0);
             if virtual_results {
@@ -306,6 +312,49 @@ pub(super) fn render_results(reset_scroll: bool) {
         }
     }
     update_selection();
+}
+
+fn alias_divider(hwnd: HWND, width: i32, dpi: i32, rows: i32) -> i32 {
+    let default = scaled(146, dpi);
+    STATE.with(|c| {
+        let state = c.borrow();
+        let s = state.as_ref().unwrap();
+        if s.current_query.is_empty() || s.hits.is_empty() {
+            return default;
+        }
+        let visible = s
+            .hits
+            .iter()
+            .take(rows as usize)
+            .map(|&hit| &s.entries[hit]);
+        unsafe {
+            let dc = GetDC(hwnd);
+            if dc.is_null() {
+                return default;
+            }
+            let old = SelectObject(dc, s.alias_font);
+            let alias = visible
+                .clone()
+                .map(|entry| crate::ui::text_width(dc, &wide(&entry.alias)))
+                .max()
+                .unwrap_or(0);
+            let desired = alias + scaled(37, dpi);
+            let split = if desired > default {
+                SelectObject(dc, s.font);
+                let name = visible
+                    .map(|entry| crate::ui::text_width(dc, &wide(&entry.name)))
+                    .max()
+                    .unwrap_or(0);
+                let spare = scaled(width - 40, dpi) - name.max(scaled(105, dpi));
+                desired.min(spare).max(default)
+            } else {
+                default
+            };
+            SelectObject(dc, old);
+            ReleaseDC(hwnd, dc);
+            split
+        }
+    })
 }
 
 fn layout_results(hwnd: HWND, layout: PanelLayout) {

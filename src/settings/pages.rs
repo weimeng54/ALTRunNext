@@ -21,6 +21,10 @@ pub(super) fn show_page(page: usize) {
         EDITOR.with(|c| {
             let mut editor = c.borrow_mut();
             let editor = editor.as_mut().unwrap();
+            if page != editor.page {
+                editor.original_colors =
+                    (page == layout::COLORS_PAGE).then(|| colors::Snapshot::read(&editor.draft));
+            }
             editor.page = page;
             (
                 editor.hwnd,
@@ -83,6 +87,9 @@ pub(super) fn show_page(page: usize) {
         align_preview();
     }
     framing::sync(window);
+    if page == layout::COLORS_PAGE {
+        colors::sync(window);
+    }
     unsafe {
         let mut content = RECT::default();
         GetClientRect(window, &mut content);

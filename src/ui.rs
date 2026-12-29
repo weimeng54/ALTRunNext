@@ -17,13 +17,14 @@ pub(crate) mod window_frame;
 mod window_region;
 
 pub(crate) use buttons::{
-    CaptionIcon, button_on, caption_button, caption_close, check_option, menu_button,
-    option_focus_cues, style_caption_close, switch,
+    CaptionIcon, button_on, caption_button, caption_close, check_option, layout_segmented_row,
+    menu_button, option_focus_cues, style_caption_close, switch,
 };
 pub(crate) use child::ChildControls;
 pub(crate) use fields::{
-    NUMBER_STEP, buffer_edit_selection, combo, style_combo, style_edit, style_edit_with_colours,
-    style_number, style_search, style_slider, suppress_native_slider_paint,
+    NUMBER_STEP, buffer_edit_selection, combo, style_combo, style_command_preview, style_edit,
+    style_edit_with_colours, style_number, style_search, style_slider,
+    suppress_native_slider_paint,
 };
 pub(crate) use painting::{
     Chevron, ResultDividers, STATIC_CENTER_IMAGE, app_icon, buffered, chevron, draw_app_icon, fill,
@@ -49,7 +50,7 @@ pub(crate) fn scaled(value: i32, dpi: i32) -> i32 {
 }
 
 // The input is a NUL-terminated UTF-16 caption.
-fn text_width(dc: HDC, caption: &[u16]) -> i32 {
+pub(crate) fn text_width(dc: HDC, caption: &[u16]) -> i32 {
     let mut size = windows_sys::Win32::Foundation::SIZE::default();
     unsafe { GetTextExtentPoint32W(dc, caption.as_ptr(), caption.len() as i32 - 1, &mut size) };
     size.cx

@@ -29,6 +29,7 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
                     }
                     SendMessageW(tabs, LB_SETCURSEL, page, 0);
                 }
+                controls::layout_segments(hwnd);
                 if let Some(selected) = selected {
                     super::form::load_language_choice(field("Lang").value, &selected);
                 }
@@ -441,6 +442,7 @@ pub(crate) fn open(
                         page: 0,
                         height: scaled(layout::HEIGHT, dpi),
                         more_colors: false,
+                        original_colors: None,
                         preview: Preview::new(prefs.clone()),
                         preview_controls,
                         preview_font: null_mut(),

@@ -119,6 +119,16 @@ pub(crate) fn normalize_original_command(command: &str) -> String {
     }
 }
 
+pub fn preview_argument_offset(command: &str) -> Option<usize> {
+    let body = ["@+", "@-", "@"]
+        .into_iter()
+        .find_map(|prefix| command.strip_prefix(prefix))
+        .unwrap_or(command)
+        .trim_start();
+    let (_, arguments) = split_target(body, None, false).ok()?;
+    (!arguments.is_empty()).then(|| command.len() - arguments.len())
+}
+
 pub fn replace_command_target(command: &str, path: &str) -> Option<String> {
     let command = command.trim();
     let (prefix, body) = ["@+", "@-", "@"]

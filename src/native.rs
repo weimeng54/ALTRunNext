@@ -103,6 +103,7 @@ struct State {
     input_paper: HBRUSH,
     font_colours: [u32; 3],
     alias_font: HFONT,
+    alias_divider: i32,
     buttons: [HWND; 3],
     skin: Option<crate::skin::Bitmap>,
     skin_request: Option<crate::skin::Request>,

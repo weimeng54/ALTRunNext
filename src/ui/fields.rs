@@ -168,6 +168,136 @@ fn set_edit_style(hwnd: HWND, style: EditStyle) {
     }
 }
 
+pub(crate) fn style_command_preview(hwnd: HWND) {
+    buffer_edit_selection(hwnd);
+    unsafe { SetWindowSubclass(hwnd, Some(command_preview_proc), 1, 0) };
+}
+
+unsafe extern "system" fn command_preview_proc(
+    hwnd: HWND,
+    msg: u32,
+    w: WPARAM,
+    l: LPARAM,
+    _: usize,
+    _: usize,
+) -> LRESULT {
+    unsafe {
+        if GetFocus() != hwnd {
+            match msg {
+                WM_ERASEBKGND => return 1,
+                WM_PAINT => {
+                    return paint_buffered_client(hwnd, |dc| paint_command_preview(hwnd, dc));
+                }
+                WM_PRINTCLIENT => {
+                    paint_command_preview(hwnd, w as HDC);
+                    return 0;
+                }
+                _ => {}
+            }
+        }
+        let result = DefSubclassProc(hwnd, msg, w, l);
+        if matches!(msg, WM_SETFOCUS | WM_KILLFOCUS) {
+            InvalidateRect(hwnd, std::ptr::null(), 0);
+        }
+        result
+    }
+}
+
+fn paint_command_preview(hwnd: HWND, dc: HDC) {
+    unsafe {
+        let mut bounds = RECT::default();
+        GetClientRect(hwnd, &mut bounds);
+        let font = SendMessageW(hwnd, WM_GETFONT, 0, 0) as HFONT;
+        let old = SelectObject(dc, font);
+        let brush = SendMessageW(
+            GetParent(hwnd),
+            WM_CTLCOLORSTATIC,
+            dc as WPARAM,
+            hwnd as LPARAM,
+        ) as HBRUSH;
+        FillRect(dc, &bounds, brush);
+        let margins = SendMessageW(hwnd, EM_GETMARGINS, 0, 0) as u32;
+        bounds.left += (margins & 0xffff) as i32;
+        bounds.right -= (margins >> 16) as i32;
+        let line = window_text(hwnd);
+        let measure = |value: &str| super::text_width(dc, &super::wide(value));
+        let line = compact_command(&line, bounds.right - bounds.left, measure);
+        line_text(dc, bounds, &line, GetTextColor(dc), 0);
+        SelectObject(dc, old);
+    }
+}
+
+fn compact_command(
+    line: &str,
+    width: i32,
+    measure: impl Fn(&str) -> i32,
+) -> std::borrow::Cow<'_, str> {
+    if measure(line) <= width {
+        return line.into();
+    }
+    let (label, command) = line.split_once("  ").unwrap_or(("", line));
+    let label = if label.is_empty() {
+        String::new()
+    } else {
+        format!("{label}  ")
+    };
+    let available = width - measure(&label);
+    if available <= measure("…") {
+        return middle_ellipsis(line, width, &measure).into();
+    }
+    let command = if let Some(offset) = altrun_probe::launch::preview_argument_offset(command) {
+        let (target, arguments) = command.split_at(offset);
+        let target = target.trim_end();
+        let budget = available - measure(" ");
+        let reserve = measure(arguments).min((budget / 3).max(0));
+        let target = middle_ellipsis(target, budget - reserve, &measure);
+        let arguments = middle_ellipsis(arguments, budget - measure(&target), &measure);
+        format!("{target} {arguments}")
+    } else {
+        middle_ellipsis(command, available, &measure)
+    };
+    format!("{label}{command}").into()
+}
+
+fn middle_ellipsis(value: &str, width: i32, measure: &impl Fn(&str) -> i32) -> String {
+    if measure(value) <= width {
+        return value.to_owned();
+    }
+    if measure("…") > width {
+        return String::new();
+    }
+    let boundaries: Vec<_> = value
+        .char_indices()
+        .map(|(i, _)| i)
+        .chain([value.len()])
+        .collect();
+    let count = boundaries.len() - 1;
+    let mut start = 0;
+    let mut end = count;
+    while end - start > 1 {
+        let kept = (start + end) / 2;
+        let prefix = kept / 3;
+        let suffix = count - (kept - prefix);
+        let candidate = format!(
+            "{}…{}",
+            &value[..boundaries[prefix]],
+            &value[boundaries[suffix]..]
+        );
+        if measure(&candidate) <= width {
+            start = kept;
+        } else {
+            end = kept;
+        }
+    }
+    let prefix = start / 3;
+    let suffix = count - (start - prefix);
+    format!(
+        "{}…{}",
+        &value[..boundaries[prefix]],
+        &value[boundaries[suffix]..]
+    )
+}
+
 pub fn buffer_edit_selection(hwnd: HWND) {
     unsafe { SetWindowSubclass(hwnd, Some(plain_edit_proc), 1, 0) };
 }
@@ -710,5 +840,23 @@ pub(crate) fn suppress_native_slider_paint(item: &NMCUSTOMDRAW) -> LRESULT {
         CDRF_SKIPDEFAULT as LRESULT
     } else {
         CDRF_DODEFAULT as LRESULT
+    }
+}
+
+#[cfg(test)]
+mod command_preview_tests {
+    use super::compact_command;
+
+    #[test]
+    fn compact_preview_keeps_the_filename_and_arguments() {
+        let measure = |value: &str| value.chars().count() as i32;
+        let command = r#"Command  "C:\工作资料\very-long-folder-name\staging\runner.exe" --safe"#;
+        let preview = compact_command(command, 39, measure);
+        assert!(preview.starts_with("Command  "));
+        assert!(preview.contains('…'));
+        assert!(preview.ends_with("runner.exe\" --safe"));
+        assert!(measure(&preview) <= 39);
+        let short = "Command  calc.exe";
+        assert_eq!(compact_command(short, 39, measure), short);
     }
 }
