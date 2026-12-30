@@ -88,7 +88,14 @@ fn raw_history_names_and_action_shortcut_columns_survive_native_insertion() {
     let root = style.root();
     let raw = "arg&中文\tCtrl+C";
     style.raw(1, raw);
-    style.insert(root, 2, "Copy\tCtrl+C", MFS_DISABLED, null_mut(), false);
+    style.insert(
+        root,
+        2,
+        "Copy\tCtrl+C",
+        MFS_DISABLED,
+        null_mut(),
+        Decoration::Plain,
+    );
     style.separator(root);
     unsafe {
         assert_eq!(GetMenuItemCount(root), 3);

@@ -1,6 +1,7 @@
 // Copyright (c) 2026 GPT-6.1 Sol
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 
+use super::appearance::swatch_colour;
 use super::*;
 use crate::theme::{LAUNCHER_PRESETS, LauncherPreset};
 use crate::ui::menu_style::{Anchor, PopupStyle};
