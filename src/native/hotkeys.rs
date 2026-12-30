@@ -115,7 +115,7 @@ pub(super) fn apply_settings_messages() {
                     let state = cell.borrow();
                     let state = state.as_ref().unwrap();
                     if RESTORING_BACKUP.get()
-                        || state.launching.is_some()
+                        || !state.launches.is_empty()
                         || state.pending_settings.is_some()
                     {
                         return Err("backup.busy".into());

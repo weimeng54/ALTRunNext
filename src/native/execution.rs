@@ -6,12 +6,24 @@ use super::*;
 mod parameter;
 pub(super) use parameter::{defer_intake, focus_parameter, open_parameter, parameter_open};
 
+const MAX_PENDING_LAUNCHES: usize = 3;
+
 pub(super) struct LaunchAttempt {
     generation: u64,
     id: String,
     query: String,
     parameter: Option<String>,
     prompt: Option<HWND>,
+    foreground: HWND,
+    elevated: bool,
+}
+
+pub(super) type LaunchResult = (u64, Result<(), String>);
+
+enum Admission {
+    Ready,
+    Duplicate,
+    Busy(&'static str),
 }
 
 pub(super) fn delete_selected_command(hwnd: HWND) {
@@ -53,13 +65,12 @@ pub(super) fn launch_selected() {
 }
 
 pub(super) fn launch_selected_with(run_as_admin: bool) {
-    let (enabled, allow, busy, entry, hwnd, query) = STATE.with(|c| {
+    let (enabled, allow, entry, hwnd, query) = STATE.with(|c| {
         let s = c.borrow();
         let s = s.as_ref().unwrap();
         (
             s.enabled,
             s.allow_launch,
-            s.launching.is_some(),
             s.hits
                 .get(s.selected)
                 .map(|&index| s.entries[index].clone()),
@@ -67,7 +78,7 @@ pub(super) fn launch_selected_with(run_as_admin: bool) {
             s.current_query.clone(),
         )
     });
-    if busy || parameter_open() {
+    if parameter_open() {
         return;
     }
     let Some(mut entry) = entry else {
@@ -93,6 +104,28 @@ pub(super) fn launch_selected_with(run_as_admin: bool) {
         }
         return;
     }
+    let admission = STATE.with(|c| {
+        let state = c.borrow();
+        let launches = &state.as_ref().unwrap().launches;
+        if launches.iter().any(|attempt| attempt.id == entry.id) {
+            return Admission::Duplicate;
+        }
+        if launches.len() >= MAX_PENDING_LAUNCHES {
+            return Admission::Busy("ui.launches_busy");
+        }
+        if entry.run_as_admin && launches.iter().any(|attempt| attempt.elevated) {
+            return Admission::Busy("ui.administrator_launch_busy");
+        }
+        Admission::Ready
+    });
+    match admission {
+        Admission::Ready => {}
+        Admission::Duplicate => return,
+        Admission::Busy(message) => {
+            panel::set_inline_error(message);
+            return;
+        }
+    }
     if altrun_probe::launch::requires_input(&entry) {
         parameter::enqueue(hwnd, entry, query);
         return;
@@ -101,27 +134,53 @@ pub(super) fn launch_selected_with(run_as_admin: bool) {
 }
 
 fn start_launch(entry: Entry, query: String, parameter: Option<String>, prompt: Option<HWND>) {
-    let result_sender = LAUNCH_SENDER.with(|s| s.borrow().as_ref().unwrap().clone());
-    let (hwnd, mut context) = STATE.with(|c| {
+    let (hwnd, foreground, generation, mut context, result_sender) = STATE.with(|c| {
         let mut state = c.borrow_mut();
         let s = state.as_mut().unwrap();
-        s.launching = Some(LaunchAttempt {
+        s.generation = s.generation.wrapping_add(1);
+        s.launches.push(LaunchAttempt {
             generation: s.generation,
             id: entry.id.clone(),
             query,
             parameter: parameter.clone(),
             prompt,
+            foreground: null_mut(),
+            elevated: entry.run_as_admin,
         });
-        (s.hwnd, s.context.clone())
+        (
+            s.hwnd,
+            s.context.window_id as HWND,
+            s.generation,
+            s.context.clone(),
+            s.launch_sender.clone(),
+        )
     });
     if prompt.is_none() {
         unsafe { ShowWindow(hwnd, SW_HIDE) };
+        let after_hide = unsafe { GetForegroundWindow() };
+        STATE.with(|cell| {
+            let mut state = cell.borrow_mut();
+            if let Some(attempt) = state
+                .as_mut()
+                .unwrap()
+                .launches
+                .iter_mut()
+                .find(|attempt| attempt.generation == generation)
+            {
+                attempt.foreground = if after_hide.is_null() {
+                    foreground
+                } else {
+                    after_hide
+                };
+            }
+        });
     }
     let owner = hwnd as usize;
     let language = crate::localization::current();
+    let sender = result_sender.clone();
     // All path checks, environment expansion, COM initialization and shell work
     // happen off the resident UI thread. No implicit cmd.exe is introduced.
-    std::thread::spawn(move || {
+    let spawned = std::thread::Builder::new().spawn(move || {
         crate::localization::install_snapshot(language);
         if entry.open_target.is_none()
             && altrun_probe::launch::has_context(&entry.command)
@@ -129,27 +188,66 @@ fn start_launch(entry: Entry, query: String, parameter: Option<String>, prompt: 
         {
             context.clipboard = clipboard_text();
         }
+        #[cfg(debug_assertions)]
+        wait_for_test_gate(&entry.id);
         let result = execute_entry(&entry, parameter.as_deref(), &context);
-        let _ = result_sender.send(result);
-        unsafe {
-            PostMessageW(owner as HWND, LAUNCH_DONE, 0, 0);
+        if sender.send((generation, result)).is_ok() {
+            unsafe { PostMessageW(owner as HWND, LAUNCH_DONE, 0, 0) };
         }
     });
+    if spawned.is_err() {
+        let _ = result_sender.send((generation, Err("error.launch_failed".into())));
+        unsafe { PostMessageW(hwnd, LAUNCH_DONE, 0, 0) };
+    }
 }
 
-pub(super) fn finish_launch() {
-    let completed = STATE.with(|cell| {
+#[cfg(debug_assertions)]
+fn wait_for_test_gate(id: &str) {
+    use windows_sys::Win32::System::Threading::{OpenEventW, WaitForSingleObject};
+    let Ok(prefix) = std::env::var("ALTRUN_TEST_LAUNCH_GATE_PREFIX") else {
+        return;
+    };
+    let name = wide(&format!("{prefix}-{id}"));
+    const SYNCHRONIZE: u32 = 0x0010_0000;
+    unsafe {
+        let gate = OpenEventW(SYNCHRONIZE, 0, name.as_ptr());
+        if !gate.is_null() {
+            WaitForSingleObject(gate, 15000);
+            CloseHandle(gate);
+        }
+    }
+}
+
+pub(super) fn finish_launches() {
+    while let Some((generation, result)) =
+        STATE.with(|c| c.borrow().as_ref()?.launch_results.try_recv().ok())
+    {
+        finish_launch(generation, result);
+    }
+}
+
+fn finish_launch(generation: u64, result: Result<(), String>) {
+    let attempt = STATE.with(|cell| {
         let mut state = cell.borrow_mut();
         let s = state.as_mut()?;
-        let result = s.launch_results.try_recv().ok()?;
+        let index = s
+            .launches
+            .iter()
+            .position(|attempt| attempt.generation == generation)?;
         let LaunchAttempt {
-            generation,
             id,
             query,
             parameter,
             prompt,
-        } = s.launching.take()?;
+            foreground,
+            ..
+        } = s.launches.swap_remove(index);
         if result.is_ok() {
+            for pending in &mut s.launches {
+                if pending.generation < generation && pending.query == query {
+                    pending.query.clear();
+                }
+            }
             let change = UsageChange::Launch {
                 id: id.clone(),
                 query,
@@ -160,9 +258,9 @@ pub(super) fn finish_launch() {
             s.usage_writer.publish(change);
             super::search::update_frequency(s, &id);
         }
-        Some((result, generation == s.generation, prompt))
+        Some((generation == s.generation, prompt, foreground))
     });
-    let Some((result, current, prompt)) = completed else {
+    let Some((current, prompt, foreground)) = attempt else {
         return;
     };
     trace_event(if result.is_ok() {
@@ -174,7 +272,12 @@ pub(super) fn finish_launch() {
         if unsafe { IsWindow(prompt) } != 0 {
             crate::ui::dialogs::input::finish_parameter(prompt, result);
         }
-    } else if current && let Err(message) = result {
+    } else if current
+        && !parameter_open()
+        && !CONFIRMING_DELETE.get()
+        && unsafe { GetForegroundWindow() } == foreground
+        && let Err(message) = result
+    {
         show_inline_error(&message);
     }
 }

@@ -283,7 +283,6 @@ pub(crate) fn run() -> Result<(), String> {
             altrun_probe::state_store::Writer::start_usage(state_file, usage.clone(), move || {
                 PostMessageW(owner as HWND, STATE_ERROR, 0, 0);
             });
-        LAUNCH_SENDER.with(|s| *s.borrow_mut() = Some(launch_sender));
         let old_edit = SetWindowLongPtrW(edit, GWLP_WNDPROC, edit_proc as *const () as isize);
         crate::ui::buffer_edit_selection(edit);
         let old_list = SetWindowLongPtrW(list, GWLP_WNDPROC, list_proc as *const () as isize);
@@ -344,7 +343,8 @@ pub(crate) fn run() -> Result<(), String> {
                         || (!cfg!(debug_assertions)
                             && !args.iter().any(|a| a == "--allow-safe-notepad"))),
                 error: false,
-                launching: None,
+                launches: Vec::new(),
+                launch_sender,
                 launch_results,
                 background,
                 selected_brush,

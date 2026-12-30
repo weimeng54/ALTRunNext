@@ -6,6 +6,11 @@
 
 ## [未发布 / Unreleased]
 
+### 修复 / Fixed
+
+- 启动项等待 Windows 响应时，仍可呼出面板并启动其他项目。同一个项目在等待期间只提交一次。\
+  A launch waiting for Windows no longer blocks other launch items. Repeating the same item while it is pending submits it once.
+
 ## [1.0.8] - 2026-12-29
 
 ### 新增 / Added

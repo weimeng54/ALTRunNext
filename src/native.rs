@@ -145,8 +145,9 @@ struct State {
     empty: HWND,
     enabled: bool,
     error: bool,
-    launching: Option<execution::LaunchAttempt>,
-    launch_results: std::sync::mpsc::Receiver<Result<(), String>>,
+    launches: Vec<execution::LaunchAttempt>,
+    launch_sender: std::sync::mpsc::Sender<execution::LaunchResult>,
+    launch_results: std::sync::mpsc::Receiver<execution::LaunchResult>,
     background: HBRUSH,
     selected_brush: HBRUSH,
     old_edit: isize,
@@ -163,7 +164,5 @@ struct State {
 thread_local! { static STATE: RefCell<Option<State>> = const { RefCell::new(None) }; }
 thread_local! { static RESTORING_BACKUP: Cell<bool> = const { Cell::new(false) }; }
 thread_local! { static CONFIRMING_DELETE: Cell<bool> = const { Cell::new(false) }; }
-
-thread_local! { static LAUNCH_SENDER: RefCell<Option<std::sync::mpsc::Sender<Result<(), String>>>> = const { RefCell::new(None) }; }
 
 type Bindings = Vec<(i32, Option<altrun_probe::preferences::Hotkey>)>;

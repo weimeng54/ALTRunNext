@@ -55,6 +55,11 @@ pub(super) fn show_focused(hwnd: HWND, edit: HWND, from_hotkey: bool) {
 }
 
 pub(super) fn show_inline_error(message: &str) {
+    let (hwnd, edit) = set_inline_error(message);
+    unsafe { show_focused(hwnd, edit, false) };
+}
+
+pub(super) fn set_inline_error(message: &str) -> (HWND, HWND) {
     let (hwnd, edit, error) = STATE.with(|c| {
         let mut s = c.borrow_mut();
         let s = s.as_mut().unwrap();
@@ -69,8 +74,8 @@ pub(super) fn show_inline_error(message: &str) {
         SetWindowTextW(error, wide(&message).as_ptr());
         crate::ui::language::caption(error, key);
         layout_inline_error();
-        show_focused(hwnd, edit, false);
     }
+    (hwnd, edit)
 }
 
 pub(super) fn layout_inline_error() {

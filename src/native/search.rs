@@ -27,7 +27,12 @@ fn selected_text() -> (HWND, HWND, Vec<u16>, Vec<u16>) {
 }
 
 pub(super) fn update_selection() {
-    let changed = STATE.with(|c| std::mem::take(&mut c.borrow_mut().as_mut().unwrap().error));
+    let changed = STATE.with(|c| {
+        let mut state = c.borrow_mut();
+        let s = state.as_mut().unwrap();
+        s.generation = s.generation.wrapping_add(1);
+        std::mem::take(&mut s.error)
+    });
     if changed {
         layout_inline_error();
     }
@@ -107,10 +112,8 @@ pub(super) fn reset_search() {
         let s = state.as_mut().unwrap();
         s.last_key = 0;
         s.composing = false;
-        (
-            s.edit,
-            !s.default_list_ready || s.selected != 0 || s.launching.is_some() || s.error,
-        )
+        s.generation = s.generation.wrapping_add(1);
+        (s.edit, !s.default_list_ready || s.selected != 0 || s.error)
     });
     unsafe {
         if GetWindowTextLengthW(edit) != 0 {
@@ -158,12 +161,14 @@ pub(super) fn choose_number(digit: usize) {
         let index = (digit + 9) % 10;
         if index < s.hits.len() {
             s.selected = index;
-            true
+            Some((s.list, index))
         } else {
-            false
+            None
         }
     });
-    if chosen {
+    if let Some((list, index)) = chosen {
+        unsafe { SendMessageW(list, LB_SETCURSEL, index, 0) };
+        update_selection();
         launch_selected();
     }
 }

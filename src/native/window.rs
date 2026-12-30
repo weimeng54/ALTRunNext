@@ -215,7 +215,7 @@ pub(super) unsafe extern "system" fn window_proc(
             0
         }
         LAUNCH_DONE => {
-            execution::finish_launch();
+            execution::finish_launches();
             0
         }
         PARAMETER_OPEN => {

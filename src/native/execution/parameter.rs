@@ -75,11 +75,16 @@ pub(in crate::native) fn open_parameter(hwnd: HWND) {
         },
     )
     .is_some();
-    PARAMETER_WINDOW.set(None);
+    let closed = PARAMETER_WINDOW.replace(None);
     STATE.with(|cell| {
         let mut state = cell.borrow_mut();
-        if let Some(attempt) = state.as_mut().and_then(|s| s.launching.as_mut())
-            && attempt.prompt.is_some()
+        if let Some(prompt) = closed
+            && let Some(attempt) = state
+                .as_mut()
+                .unwrap()
+                .launches
+                .iter_mut()
+                .find(|attempt| attempt.prompt == Some(prompt))
         {
             // Cancellation cannot undo a shell request already in progress.
             // Ignore its UI result and keep recording successful launches.
