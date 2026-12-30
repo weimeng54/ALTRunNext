@@ -186,13 +186,14 @@ Section "Install"
     File "install-profile.ps1"
     SetOutPath "${PACKAGE_WORK}\payload"
     File "${PAYLOAD}\ALTRunNext.exe"
-    File "${PAYLOAD}\Popup.wav"
     File "${PAYLOAD}\CHANGELOG.md"
     File "${PAYLOAD}\LICENSE"
     File "${PAYLOAD}\THIRD-PARTY-NOTICES.txt"
     WriteUninstaller "${PACKAGE_WORK}\payload\Uninstall.exe"
     SetOutPath "${PACKAGE_WORK}\payload\languages"
     File "${PAYLOAD}\languages\*.json"
+    SetOutPath "${PACKAGE_WORK}\payload\sounds"
+    File "${PAYLOAD}\sounds\*.wav"
     !insertmacro ApplyPackage Install
 SectionEnd
 

@@ -115,7 +115,7 @@ try {
     } elseif (!$install) {
         exit 3
     } elseif ([IO.Directory]::Exists($dir)) {
-        $retained = $profileNames + @('.altrun-storage')
+        $retained = $profileNames + @('.altrun-storage','sounds')
         foreach ($entry in [IO.Directory]::GetFileSystemEntries($dir)) {
             if ([IO.Path]::GetFileName($entry) -notin $retained) { exit 3 }
         }
@@ -129,11 +129,14 @@ try {
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
     $files = @(Get-Content -LiteralPath (Join-Path $PSScriptRoot 'files.txt')) + @('Uninstall.exe')
     $languageDir = Join-Path $dir 'languages'
+    $soundDir = Join-Path $dir 'sounds'
     Assert-PlainPath $languageDir
+    Assert-PlainPath $soundDir
     try {
         Update-File $obsoleteMarker
         if ($install) {
             $null = [IO.Directory]::CreateDirectory($languageDir)
+            $null = [IO.Directory]::CreateDirectory($soundDir)
             Initialize-Profile
             foreach ($file in $files) { Update-File (Join-Path $dir $file) (Join-Path $payload $file) }
             if (!$registered) {
@@ -182,13 +185,18 @@ try {
             if ($change.Previous) { [IO.File]::Move($change.Previous, $change.Path) }
         }
         if ($install) { Remove-EmptyDirectory $storageDir }
-        if (!$registered) { Remove-EmptyDirectory $languageDir; Remove-EmptyDirectory $dir }
+        if (!$registered) {
+            Remove-EmptyDirectory $languageDir
+            Remove-EmptyDirectory $soundDir
+            Remove-EmptyDirectory $dir
+        }
         throw $failure
     }
     foreach ($change in $changes) { if ($change.Previous) { [IO.File]::Delete($change.Previous) } }
     if (!$install) {
         if ($Purge) { Remove-EmptyDirectory $storageDir }
         Remove-EmptyDirectory $languageDir
+        Remove-EmptyDirectory $soundDir
         Remove-EmptyDirectory $dir
     }
 } finally {

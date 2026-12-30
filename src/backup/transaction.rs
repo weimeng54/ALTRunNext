@@ -324,8 +324,6 @@ fn apply_restore(
             if backup.sound.is_some() {
                 let path = media_relative.join(super::SOUND);
                 settings.set("PopupFileName", &path.to_string_lossy())?;
-            } else if !crate::popup_sound::uses_packaged_audio(&settings.get("PopupFileName")) {
-                settings.set("PopupFileName", crate::preferences::DEFAULT_POPUP_SOUND)?;
             }
             (
                 Some(settings.text().into_bytes()),

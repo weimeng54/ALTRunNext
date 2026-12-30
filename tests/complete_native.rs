@@ -779,6 +779,17 @@ fn complete_native_settings_history_matching_and_instance_regression() {
         .join("target/complete-native");
     std::fs::create_dir_all(&root).unwrap();
     let data = root.join("shortcuts.tsv");
+    let sounds = altrun_probe::popup_sound::default_directory(&data);
+    std::fs::create_dir_all(&sounds).unwrap();
+    for (name, bytes) in [
+        ("Popup.wav", &include_bytes!("../assets/Popup.wav")[..]),
+        (
+            "clear-ping.wav",
+            &include_bytes!("../assets/popup-sounds/clear-ping.wav")[..],
+        ),
+    ] {
+        std::fs::write(sounds.join(name), bytes).unwrap();
+    }
     let state = data.with_extension("state.tsv");
     let settings = data.with_extension("settings.ini");
     let marker = root.join("launched.txt");
@@ -912,10 +923,13 @@ fn complete_native_settings_history_matching_and_instance_regression() {
             SendMessageW(setting(dialog, "PlayPopupNotify"), BM_GETCHECK, 0, 0),
             1
         );
-        assert_eq!(text(setting(dialog, "PopupFileName")), "Popup.wav");
+        assert_eq!(
+            text(setting(dialog, "PopupFileName")),
+            sounds.join("Popup.wav").to_string_lossy()
+        );
         let sound_picker = GetDlgCtrlID(setting(dialog, "PopupFileName")) + 100;
-        // 亮滴 is the centre row between the two menu separators.
-        choose_settings_menu(dialog, sound_picker, "settings-sound-menu", |h| h / 2);
+        // Clear Drop is the first file and the second actionable row.
+        choose_settings_menu(dialog, sound_picker, "settings-sound-menu", |h| h * 3 / 8);
         wait(|| text(setting(dialog, "PopupFileName")) == "亮滴");
         assert_eq!(IsWindowVisible(setting(dialog, "HotKey1")), 0);
         assert!(SendMessageW(setting(dialog, "Lang"), CB_GETCOUNT, 0, 0) >= 3);
@@ -934,7 +948,7 @@ fn complete_native_settings_history_matching_and_instance_regression() {
             std::fs::read_to_string(&settings)
                 .is_ok_and(|doc| doc.lines().any(|entry| entry == line))
         };
-        wait(|| saved("PopupFileName=builtin:clear-ping"));
+        wait(|| saved("PopupFileName=sounds\\clear-ping.wav"));
         select_page(dialog, 5);
         let auto_hide = setting(dialog, "AutoHide");
         let hide_delay = setting(dialog, "HideDelay");

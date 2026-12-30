@@ -130,7 +130,18 @@ impl PopupStyle {
     }
 
     pub(crate) fn raw(&mut self, id: usize, value: &str) {
-        self.insert(self.root, id, value, 0, null_mut(), Decoration::Literal);
+        self.raw_choice(id, value, false);
+    }
+
+    pub(crate) fn raw_choice(&mut self, id: usize, value: &str, selected: bool) {
+        self.insert(
+            self.root,
+            id,
+            value,
+            if selected { MFS_CHECKED } else { 0 },
+            null_mut(),
+            Decoration::Literal,
+        );
     }
 
     pub(crate) fn separator(&mut self, menu: HMENU) {

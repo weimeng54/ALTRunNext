@@ -119,10 +119,12 @@ impl Backup {
         let background_name = settings.get("BGFileName");
         let (background_status, background) = media(base, &background_name, BACKGROUND)?;
         let sound_name = settings.get("PopupFileName");
-        let (sound_status, sound) = if crate::popup_sound::uses_packaged_audio(&sound_name) {
+        let (sound_status, sound) = if crate::popup_sound::uses_packaged_audio(data, &sound_name) {
             (Media::Default, None)
+        } else if let Some(path) = crate::popup_sound::path(data, &sound_name) {
+            media_file(&path, SOUND)?
         } else {
-            media(base, &sound_name, SOUND)?
+            (Media::Default, None)
         };
         Ok(Self {
             manifest: Manifest {
@@ -221,7 +223,9 @@ impl Backup {
                 version: 2,
                 created: 0,
                 background: missing(&settings.get("BGFileName")),
-                sound: if crate::popup_sound::uses_packaged_audio(&sound) {
+                sound: if crate::popup_sound::uses_packaged_audio(path, &sound)
+                    || crate::popup_sound::path(path, &sound).is_none()
+                {
                     Media::Default
                 } else {
                     missing(&sound)
@@ -355,7 +359,11 @@ fn media(base: &Path, name: &str, key: &str) -> Result<(Media, Option<Vec<u8>>),
     if name.trim().is_empty() {
         return Ok((Media::Default, None));
     }
-    let bytes = file(&base.join(name), key)?;
+    media_file(&base.join(name), key)
+}
+
+fn media_file(path: &Path, key: &str) -> Result<(Media, Option<Vec<u8>>), String> {
+    let bytes = file(path, key)?;
     Ok((
         if bytes.is_some() {
             Media::Included

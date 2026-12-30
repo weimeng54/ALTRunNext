@@ -155,17 +155,9 @@ pub(super) fn preview_popup_sound(value: &str) {
 }
 
 fn queue_popup_sound(s: &State, value: &str) {
-    let sound = if let Some(builtin) = altrun_probe::popup_sound::builtin(value) {
-        PopupSound::Builtin(builtin.audio)
-    } else {
-        let data_directory = s.data_path.parent().unwrap_or(std::path::Path::new("."));
-        PopupSound::File {
-            path: data_directory.join(value),
-            use_bundled_fallback: value
-                .eq_ignore_ascii_case(altrun_probe::preferences::DEFAULT_POPUP_SOUND),
-        }
-    };
-    let _ = s.sound_sender.try_send(sound);
+    if let Some(path) = altrun_probe::popup_sound::path(&s.data_path, value) {
+        let _ = s.sound_sender.try_send(path);
+    }
 }
 
 pub(super) fn lifecycle(clean: bool) {

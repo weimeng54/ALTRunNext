@@ -39,11 +39,16 @@ $compiler = Join-Path $env:NSISDIR 'Bin/makensis.exe'
 if (!(Test-Path -LiteralPath $compiler)) { Expand-Archive -LiteralPath $archive -DestinationPath $tools -Force }
 if ((& $compiler /VERSION) -notmatch '^v3\.13(?:\.0)?$') { throw 'Expected NSIS 3.13' }
 $payloadDir = (Resolve-Path -LiteralPath $Payload).Path
-$packageFiles = @('ALTRunNext.exe','CHANGELOG.md','LICENSE','Popup.wav','THIRD-PARTY-NOTICES.txt') + @(
+$languageFiles = @(
     Get-ChildItem -LiteralPath (Join-Path $payloadDir 'languages') -Filter '*.json' -File |
         Sort-Object Name | ForEach-Object { 'languages\' + $_.Name }
 )
-if ($packageFiles.Count -le 5) { throw 'Missing packaged language resources' }
+$soundFiles = @(
+    Get-ChildItem -LiteralPath (Join-Path $payloadDir 'sounds') -Filter '*.wav' -File |
+        Sort-Object Name | ForEach-Object { 'sounds\' + $_.Name }
+)
+if (!$languageFiles.Count -or !$soundFiles.Count) { throw 'Missing packaged languages or sounds' }
+$packageFiles = @('ALTRunNext.exe','CHANGELOG.md','LICENSE','THIRD-PARTY-NOTICES.txt') + $languageFiles + $soundFiles
 $packageFiles | Set-Content -LiteralPath "$tools/files.txt" -Encoding ascii
 Add-Type -AssemblyName System.Drawing
 $header = [Drawing.Bitmap]::new(150, 57)

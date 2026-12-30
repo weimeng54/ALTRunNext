@@ -89,39 +89,22 @@ pub(crate) fn run() -> Result<(), String> {
     let index = super::search::index_with_usage(&entries, &usage);
     let (settings_sender, settings_updates) = std::sync::mpsc::channel();
     let (skin_sender, skin_results) = std::sync::mpsc::channel();
-    let (sound_sender, sound_tasks) = std::sync::mpsc::sync_channel::<PopupSound>(1);
+    let (sound_sender, sound_tasks) = std::sync::mpsc::sync_channel::<std::path::PathBuf>(1);
     std::thread::spawn(move || {
         use windows_sys::Win32::Media::Audio::*;
         while let Ok(mut sound) = sound_tasks.recv() {
             while let Ok(newer) = sound_tasks.try_recv() {
                 sound = newer;
             }
-            let wav = match sound {
-                PopupSound::Builtin(wav) => wav,
-                PopupSound::File {
-                    path,
-                    use_bundled_fallback,
-                } => {
-                    let source = wide(&path.to_string_lossy());
-                    let played = unsafe {
-                        PlaySoundW(
-                            source.as_ptr(),
-                            null_mut(),
-                            SND_FILENAME | SND_NODEFAULT | SND_ASYNC,
-                        )
-                    };
-                    if played != 0 || !use_bundled_fallback {
-                        continue;
-                    }
-                    include_bytes!("../../assets/Popup.wav")
-                }
-            };
-            // The asynchronous WinMM player needs the buffer to outlive playback.
+            if !sound.symlink_metadata().is_ok_and(|meta| meta.is_file()) {
+                continue;
+            }
+            let source = wide(&sound.to_string_lossy());
             unsafe {
                 PlaySoundW(
-                    wav.as_ptr().cast(),
+                    source.as_ptr(),
                     null_mut(),
-                    SND_MEMORY | SND_NODEFAULT | SND_ASYNC,
+                    SND_FILENAME | SND_NODEFAULT | SND_ASYNC,
                 );
             }
         }
