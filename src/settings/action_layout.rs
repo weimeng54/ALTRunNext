@@ -64,37 +64,43 @@ pub(super) fn place(hwnd: HWND, dpi: i32, fields: &[Field]) {
         place(button, font_x, y, 490 - font_x, 34);
     }
 
-    let selector = control(colors::PRESET);
-    let selector_font = unsafe { SendMessageW(selector, WM_GETFONT, 0, 0) as HFONT };
-    let selector_width = theme::LAUNCHER_PRESETS
-        .map(theme::LauncherPreset::label)
-        .into_iter()
-        .chain(["ui.palette_follow", "ui.palette_custom"])
-        .map(|key| ui::caption_width(hwnd, selector_font, dpi, key) + 52)
-        .max()
-        .unwrap_or(128)
-        .max(128);
+    let selector_width = |button, labels: &[&str]| {
+        let font = unsafe { SendMessageW(button, WM_GETFONT, 0, 0) as HFONT };
+        labels
+            .iter()
+            .map(|label| ui::caption_width(hwnd, font, dpi, label) + 52)
+            .fold(128, i32::max)
+    };
+    let preset_labels = theme::LAUNCHER_PRESETS.map(theme::LauncherPreset::label);
+    let palette_width = selector_width(control(colors::PRESET), &preset_labels);
     let right = 490;
-    let label_width = right - selector_width - 228 - 8;
-    place(colors::PRESET_LABEL, 228, 480, label_width, 23);
+    let label_width = |width| right - width - 228 - 8;
+    place(
+        colors::PRESET_LABEL,
+        228,
+        480,
+        label_width(palette_width),
+        23,
+    );
     place(
         colors::PRESET,
-        right - selector_width,
+        right - palette_width,
         478,
-        selector_width,
+        palette_width,
         27,
     );
     for key in ["TextColor", "ResultDividerColor"] {
         let (_, colour, bounds) = row(key);
         let center = bounds.y + bounds.h / 2;
+        let width = selector_width(colour.pick, &["ui.palette_follow", "ui.palette_custom"]);
         ui::move_action(
             colour.label,
-            BoxRect::new(228, center - 10, label_width, 23),
+            BoxRect::new(228, center - 10, label_width(width), 23),
             dpi,
         );
         ui::move_action(
             colour.pick,
-            BoxRect::new(right - selector_width, center - 13, selector_width, 27),
+            BoxRect::new(right - width, center - 13, width, 27),
             dpi,
         );
     }
