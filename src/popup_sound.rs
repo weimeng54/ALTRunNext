@@ -110,7 +110,7 @@ mod tests {
         let renamed = sounds.join("My sound.WAV");
         fs::write(&renamed, []).unwrap();
         fs::write(sounds.join("note.txt"), []).unwrap();
-        assert_eq!(files(&sounds), [renamed.clone()]);
+        assert_eq!(files(&sounds), std::slice::from_ref(&renamed));
         let value = setting_value(&data, &renamed);
         assert_eq!(path(&data, &value).as_ref(), Some(&renamed));
         assert_eq!(directory(&data, &value), sounds);

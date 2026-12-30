@@ -924,8 +924,8 @@ fn complete_native_settings_history_matching_and_instance_regression() {
             1
         );
         assert_eq!(
-            text(setting(dialog, "PopupFileName")),
-            sounds.join("Popup.wav").to_string_lossy()
+            std::path::Path::new(&text(setting(dialog, "PopupFileName"))),
+            sounds.join("Popup.wav")
         );
         let sound_picker = GetDlgCtrlID(setting(dialog, "PopupFileName")) + 100;
         // Clear Drop is the first file and the second actionable row.
