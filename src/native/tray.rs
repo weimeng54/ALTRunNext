@@ -143,15 +143,29 @@ pub(super) fn popup_sound() {
         if !s.preferences.flag("PlayPopupNotify") {
             return;
         }
-        let file = s.preferences.get("PopupFileName");
-        let data_directory = s.data_path.parent().unwrap_or(std::path::Path::new("."));
-        let sound = PopupSound {
-            path: data_directory.join(&file),
-            use_bundled_fallback: file
-                .eq_ignore_ascii_case(altrun_probe::preferences::DEFAULT_POPUP_SOUND),
-        };
-        let _ = s.sound_sender.try_send(sound);
+        queue_popup_sound(s, &s.preferences.get("PopupFileName"));
     });
+}
+
+pub(super) fn preview_popup_sound(value: &str) {
+    STATE.with(|c| {
+        let state = c.borrow();
+        queue_popup_sound(state.as_ref().unwrap(), value);
+    });
+}
+
+fn queue_popup_sound(s: &State, value: &str) {
+    let sound = if let Some(builtin) = altrun_probe::popup_sound::builtin(value) {
+        PopupSound::Builtin(builtin.audio)
+    } else {
+        let data_directory = s.data_path.parent().unwrap_or(std::path::Path::new("."));
+        PopupSound::File {
+            path: data_directory.join(value),
+            use_bundled_fallback: value
+                .eq_ignore_ascii_case(altrun_probe::preferences::DEFAULT_POPUP_SOUND),
+        }
+    };
+    let _ = s.sound_sender.try_send(sound);
 }
 
 pub(super) fn lifecycle(clean: bool) {

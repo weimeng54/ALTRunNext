@@ -154,7 +154,14 @@ pub(super) fn open_menu(hwnd: HWND, id: usize, key: Option<&str>) {
     match (key, selected) {
         (Some(key), 1) => follow_colour(key),
         (Some(key), 2) => choose_colour(hwnd, key),
-        (None, 1..=3) => apply_preset(LAUNCHER_PRESETS[selected - 1]),
+        (None, selected) => {
+            if let Some(preset) = selected
+                .checked_sub(1)
+                .and_then(|i| LAUNCHER_PRESETS.get(i))
+            {
+                apply_preset(*preset);
+            }
+        }
         _ => {}
     }
 }

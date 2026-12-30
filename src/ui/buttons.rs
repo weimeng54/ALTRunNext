@@ -102,10 +102,14 @@ pub fn button_on(item: &DRAWITEMSTRUCT, primary: bool, backdrop: u32, dpi: i32) 
 }
 
 pub fn menu_button(item: &DRAWITEMSTRUCT, dpi: i32) {
+    menu_button_on(item, theme::chrome(), dpi);
+}
+
+pub(crate) fn menu_button_on(item: &DRAWITEMSTRUCT, backdrop: u32, dpi: i32) {
     draw_button(
         item,
         false,
-        |dc, rect| fill(dc, &rect, theme::chrome()),
+        |dc, rect| fill(dc, &rect, backdrop),
         dpi,
         ButtonContent::Dropdown(None),
     );

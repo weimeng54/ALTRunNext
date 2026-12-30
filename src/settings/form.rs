@@ -71,6 +71,8 @@ fn load_field(index: usize, prefs: &Preferences) {
     unsafe {
         if spec.key == "Lang" {
             load_language_choice(field.value, &value);
+        } else if spec.key == "PopupFileName" {
+            sound::load_caption(field.value, &value);
         } else if spec.key == "BGStrength" {
             let strength = prefs.number("BGStrength");
             if SendMessageW(field.value, TBM_GETPOS, 0, 0) != strength as isize {

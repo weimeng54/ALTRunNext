@@ -548,7 +548,7 @@ fn click_tab_and_wait_for_pixels(hwnd: HWND, page: usize, field: &str, screensho
     }
 }
 
-fn choose_palette(hwnd: HWND, shot: &str) {
+fn choose_settings_menu(hwnd: HWND, button: i32, shot: &str, position: impl Fn(i32) -> i32) {
     unsafe {
         let mut pid = 0;
         let target_thread = GetWindowThreadProcessId(hwnd, &mut pid);
@@ -562,12 +562,12 @@ fn choose_palette(hwnd: HWND, shot: &str) {
         }
         assert_ne!(AttachThreadInput(current_thread, target_thread, 1), 0);
         SetForegroundWindow(hwnd);
-        SetFocus(GetDlgItem(hwnd, 2382));
+        SetFocus(GetDlgItem(hwnd, button));
         AttachThreadInput(current_thread, target_thread, 0);
         if attach_foreground {
             AttachThreadInput(current_thread, foreground_thread, 0);
         }
-        assert_ne!(PostMessageW(hwnd, WM_COMMAND, 2382, 0), 0);
+        assert_ne!(PostMessageW(hwnd, WM_COMMAND, button as usize, 0), 0);
         let mut menu = null_mut();
         wait(|| {
             let class = wide("#32768");
@@ -590,9 +590,11 @@ fn choose_palette(hwnd: HWND, shot: &str) {
         let mut cursor = POINT::default();
         assert_ne!(GetCursorPos(&mut cursor), 0);
         let row = bounds(menu);
-        // The centre is the second of three equal-height preset rows.
         assert_ne!(
-            SetCursorPos((row.left + row.right) / 2, (row.top + row.bottom) / 2),
+            SetCursorPos(
+                (row.left + row.right) / 2,
+                row.top + position(row.bottom - row.top)
+            ),
             0
         );
         thread::sleep(Duration::from_millis(150));
@@ -660,9 +662,12 @@ fn settings_design(hwnd: HWND) {
             let original_palette = text(preset);
             assert_ne!(IsWindowVisible(undo_colors), 0);
             assert_eq!(IsWindowEnabled(undo_colors), 0);
-            choose_palette(hwnd, &format!("settings-palette-menu-{theme}"));
+            // The fifth of six equal-height rows is Dusk Violet.
+            choose_settings_menu(hwnd, 2382, &format!("settings-palette-menu-{theme}"), |h| {
+                h * 3 / 4
+            });
             wait(|| text(preset) != original_palette && IsWindowEnabled(undo_colors) != 0);
-            assert_ne!(IsWindowEnabled(undo_colors), 0);
+            assert_eq!(text(preset), "暮紫");
             native_snapshot::save(hwnd, &format!("settings-palette-{theme}"));
             let title = setting(hwnd, "TitleFont");
             let size = text(title).parse::<i32>().unwrap();
@@ -908,6 +913,10 @@ fn complete_native_settings_history_matching_and_instance_regression() {
             1
         );
         assert_eq!(text(setting(dialog, "PopupFileName")), "Popup.wav");
+        let sound_picker = GetDlgCtrlID(setting(dialog, "PopupFileName")) + 100;
+        // 亮滴 is the centre row between the two menu separators.
+        choose_settings_menu(dialog, sound_picker, "settings-sound-menu", |h| h / 2);
+        wait(|| text(setting(dialog, "PopupFileName")) == "亮滴");
         assert_eq!(IsWindowVisible(setting(dialog, "HotKey1")), 0);
         assert!(SendMessageW(setting(dialog, "Lang"), CB_GETCOUNT, 0, 0) >= 3);
         let size = |rect: RECT| (rect.right - rect.left, rect.bottom - rect.top);
@@ -925,6 +934,7 @@ fn complete_native_settings_history_matching_and_instance_regression() {
             std::fs::read_to_string(&settings)
                 .is_ok_and(|doc| doc.lines().any(|entry| entry == line))
         };
+        wait(|| saved("PopupFileName=builtin:clear-ping"));
         select_page(dialog, 5);
         let auto_hide = setting(dialog, "AutoHide");
         let hide_delay = setting(dialog, "HideDelay");

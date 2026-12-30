@@ -61,6 +61,7 @@ mod layout;
 mod paint;
 mod pickers;
 mod preview;
+mod sound;
 use layout::BoxRect;
 pub(crate) use layout::{ABOUT_PAGE, HOTKEYS_PAGE};
 use preview::Preview;
@@ -127,6 +128,7 @@ const PROJECT_LINKS: [(usize, &str, &str, &str); 3] = [
 
 pub enum Change {
     Reopen(Option<usize>),
+    PreviewPopupSound(String),
     Prepare(u64, Preferences, mpsc::Sender<Result<(), String>>),
     Finish(u64, bool, mpsc::Sender<()>),
     FlushHistory(mpsc::Sender<mpsc::Receiver<Result<(), String>>>),

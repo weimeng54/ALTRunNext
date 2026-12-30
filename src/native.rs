@@ -92,9 +92,12 @@ const STATIC_OWNER_DRAW: u32 = 0x0000000d;
 type BackdropResult = (crate::skin::Request, Result<crate::skin::Bitmap, String>);
 type PendingSettings = (u64, altrun_probe::preferences::Preferences, Bindings);
 
-struct PopupSound {
-    path: std::path::PathBuf,
-    use_bundled_fallback: bool,
+enum PopupSound {
+    Builtin(&'static [u8]),
+    File {
+        path: std::path::PathBuf,
+        use_bundled_fallback: bool,
+    },
 }
 
 struct State {

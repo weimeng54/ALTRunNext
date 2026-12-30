@@ -172,7 +172,9 @@ pub(super) fn handle_command(hwnd: HWND, w: WPARAM, l: LPARAM) -> LRESULT {
             framing::flush(hwnd);
         }
         stop_capture();
-        if matches!(spec.key, "TextColor" | "ResultDividerColor") {
+        if spec.key == "PopupFileName" {
+            sound::open_menu(hwnd, id);
+        } else if matches!(spec.key, "TextColor" | "ResultDividerColor") {
             colors::open_menu(hwnd, id, Some(spec.key));
         } else if spec.key.ends_with("Color") {
             choose_colour(hwnd, spec.key);

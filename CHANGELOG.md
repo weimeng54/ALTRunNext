@@ -8,8 +8,11 @@
 
 ### 新增 / Added
 
-- 「字体与颜色」可为启动面板选择雾蓝或暖砂配色，并在预览中查看整套效果。文字和分隔线可分别随方案或自定义，高级颜色在预览下方展开。\
-  Fonts and Colors adds Mist Blue and Warm Sand launcher palettes with a live preview. Text and dividers can follow the palette or use custom colors. Advanced colors expand below the preview.
+- 「字体与颜色」提供雾蓝、暖砂、苔绿、暮紫和炭灰五套启动面板配色，支持即时预览。文字和分隔线可分别随配色或自定义，高级颜色在预览下方展开。\
+  Fonts and Colors offers five launcher palettes with live preview: Mist Blue, Warm Sand, Moss Green, Dusk Violet, and Graphite. Text and dividers can follow the palette or use custom colors. Advanced colors expand below the preview.
+
+- 呼出音新增瓷响、亮滴、轻扣和玻璃响。「声音文件」的选择菜单可试听当前音效，也可继续使用自选 WAV 文件。\
+  Four built-in launcher sounds are available: Ceramic Tap, Clear Drop, Soft Knock, and Glass Ping. The Sound file menu can preview the current sound and still accepts custom WAV files.
 
 ### 修复 / Fixed
 

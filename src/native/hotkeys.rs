@@ -148,6 +148,9 @@ pub(super) fn apply_settings_messages() {
                 }
             }
             crate::settings::Change::Reopen(page) => super::tray::open_settings_page(page),
+            crate::settings::Change::PreviewPopupSound(value) => {
+                super::tray::preview_popup_sound(&value);
+            }
             crate::settings::Change::Prepare(token, prefs, reply) => {
                 let _ = reply.send(super::settings_change::prepare(token, prefs));
             }

@@ -19,7 +19,8 @@ pub(super) fn place(hwnd: HWND, dpi: i32, fields: &[Field]) {
     for key in ["PopupFileName", "BGFileName"] {
         let (_, field, bounds) = row(key);
         let right = bounds.x + bounds.w - if key == "BGFileName" { 0 } else { 13 };
-        let button_width = ui::action_width(field.pick, dpi, 73, 24);
+        let chrome = if key == "PopupFileName" { 40 } else { 24 };
+        let button_width = ui::action_width(field.pick, dpi, 73, chrome);
         let button_x = right - button_width;
         ui::move_action(
             field.pick,

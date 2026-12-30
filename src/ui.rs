@@ -19,8 +19,8 @@ mod window_region;
 
 pub(crate) use buttons::{
     CaptionIcon, action_width, button_on, caption_button, caption_close, check_option,
-    colour_menu_button, layout_segmented_row, menu_button, move_action, option_focus_cues,
-    style_caption_close, switch,
+    colour_menu_button, layout_segmented_row, menu_button, menu_button_on, move_action,
+    option_focus_cues, style_caption_close, switch,
 };
 pub(crate) use child::ChildControls;
 pub(crate) use fields::{

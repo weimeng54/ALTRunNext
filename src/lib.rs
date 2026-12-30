@@ -55,6 +55,8 @@ pub mod library_updates;
 pub mod local_target;
 pub mod localization;
 pub mod management;
+#[doc(hidden)]
+pub mod popup_sound;
 pub mod preferences;
 #[cfg(windows)]
 mod shell_link;

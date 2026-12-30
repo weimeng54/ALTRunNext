@@ -96,23 +96,33 @@ pub(crate) fn run() -> Result<(), String> {
             while let Ok(newer) = sound_tasks.try_recv() {
                 sound = newer;
             }
-            let source = wide(&sound.path.to_string_lossy());
-            unsafe {
-                if PlaySoundW(
-                    source.as_ptr(),
-                    null_mut(),
-                    SND_FILENAME | SND_NODEFAULT | SND_ASYNC,
-                ) == 0
-                    && sound.use_bundled_fallback
-                {
-                    // The asynchronous WinMM player needs the buffer to outlive playback.
-                    let wav = include_bytes!("../../assets/Popup.wav");
-                    PlaySoundW(
-                        wav.as_ptr().cast(),
-                        null_mut(),
-                        SND_MEMORY | SND_NODEFAULT | SND_ASYNC,
-                    );
+            let wav = match sound {
+                PopupSound::Builtin(wav) => wav,
+                PopupSound::File {
+                    path,
+                    use_bundled_fallback,
+                } => {
+                    let source = wide(&path.to_string_lossy());
+                    let played = unsafe {
+                        PlaySoundW(
+                            source.as_ptr(),
+                            null_mut(),
+                            SND_FILENAME | SND_NODEFAULT | SND_ASYNC,
+                        )
+                    };
+                    if played != 0 || !use_bundled_fallback {
+                        continue;
+                    }
+                    include_bytes!("../../assets/Popup.wav")
                 }
+            };
+            // The asynchronous WinMM player needs the buffer to outlive playback.
+            unsafe {
+                PlaySoundW(
+                    wav.as_ptr().cast(),
+                    null_mut(),
+                    SND_MEMORY | SND_NODEFAULT | SND_ASYNC,
+                );
             }
         }
     });

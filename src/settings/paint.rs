@@ -221,6 +221,9 @@ pub(super) fn draw(item: &DRAWITEMSTRUCT) {
         } else if id == BACKUP_MENU {
             let dpi = EDITOR.with(|c| c.borrow().as_ref().map_or(96, |s| s.dpi));
             ui::menu_button(item, dpi);
+        } else if id == PICK + spec_index("PopupFileName") {
+            let dpi = EDITOR.with(|c| c.borrow().as_ref().map_or(96, |s| s.dpi));
+            ui::menu_button_on(item, theme::control_surface(), dpi);
         } else {
             let background = if matches!(id, 2311 | 2314) {
                 theme::chrome()

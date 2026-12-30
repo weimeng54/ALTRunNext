@@ -644,7 +644,11 @@ fn create_fields(
                     } else if picker {
                         field.pick = control(
                             "BUTTON",
-                            if color { label } else { "ui.choose" },
+                            match *key {
+                                "PopupFileName" => "ui.sound_select",
+                                _ if color => label,
+                                _ => "ui.choose",
+                            },
                             WS_TABSTOP,
                             if color { right - 50 } else { right - 73 },
                             if color { y + (h - 27) / 2 } else { input_y },

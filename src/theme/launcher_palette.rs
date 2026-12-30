@@ -9,21 +9,27 @@ pub(crate) enum LauncherPreset {
     Theme,
     Mist,
     Sand,
+    Moss,
+    Dusk,
+    Graphite,
 }
 
-pub(crate) const LAUNCHER_PRESETS: [LauncherPreset; 3] = [
+pub(crate) const LAUNCHER_PRESETS: [LauncherPreset; 6] = [
     LauncherPreset::Theme,
     LauncherPreset::Mist,
     LauncherPreset::Sand,
+    LauncherPreset::Moss,
+    LauncherPreset::Dusk,
+    LauncherPreset::Graphite,
 ];
 
 impl LauncherPreset {
     pub(crate) fn read(prefs: &Preferences) -> Self {
-        match prefs.get("LauncherPalette").as_str() {
-            "mist" => Self::Mist,
-            "sand" => Self::Sand,
-            _ => Self::Theme,
-        }
+        let selected = prefs.get("LauncherPalette");
+        LAUNCHER_PRESETS
+            .into_iter()
+            .find(|preset| preset.value() == selected)
+            .unwrap_or(Self::Theme)
     }
 
     pub(crate) fn value(self) -> &'static str {
@@ -31,6 +37,9 @@ impl LauncherPreset {
             Self::Theme => "theme",
             Self::Mist => "mist",
             Self::Sand => "sand",
+            Self::Moss => "moss",
+            Self::Dusk => "dusk",
+            Self::Graphite => "graphite",
         }
     }
 
@@ -39,6 +48,9 @@ impl LauncherPreset {
             Self::Theme => "ui.palette_theme",
             Self::Mist => "ui.palette_mist",
             Self::Sand => "ui.palette_sand",
+            Self::Moss => "ui.palette_moss",
+            Self::Dusk => "ui.palette_dusk",
+            Self::Graphite => "ui.palette_graphite",
         }
     }
 
@@ -91,6 +103,66 @@ impl LauncherPreset {
                 accent: 0xecc18c,
                 border: 0x92775f,
                 divider: 0x735b46,
+            },
+            (Self::Moss, false) => Colours {
+                surface: 0xeff5ef,
+                paper: 0xf8fbf7,
+                text: 0x23392c,
+                muted: 0x486151,
+                selected: 0xdbeade,
+                accent: 0x28623e,
+                border: 0x718d76,
+                divider: 0xb8cebb,
+            },
+            (Self::Moss, true) => Colours {
+                surface: 0x19231d,
+                paper: 0x1d2a22,
+                text: 0xe9f3eb,
+                muted: 0xb8cbbd,
+                selected: 0x304a38,
+                accent: 0xa2d6b1,
+                border: 0x698877,
+                divider: 0x50725c,
+            },
+            (Self::Dusk, false) => Colours {
+                surface: 0xf5f2f9,
+                paper: 0xfcf9fe,
+                text: 0x362a47,
+                muted: 0x60536f,
+                selected: 0xe8ddf3,
+                accent: 0x67448e,
+                border: 0x8b78a1,
+                divider: 0xcdbbdf,
+            },
+            (Self::Dusk, true) => Colours {
+                surface: 0x221e2b,
+                paper: 0x292333,
+                text: 0xf3edf8,
+                muted: 0xcdbfd8,
+                selected: 0x443653,
+                accent: 0xd7b9f1,
+                border: 0x847196,
+                divider: 0x69547e,
+            },
+            (Self::Graphite, false) => Colours {
+                surface: 0xf0f1f2,
+                paper: 0xfafafa,
+                text: 0x282b2f,
+                muted: 0x55595e,
+                selected: 0xe0e2e4,
+                accent: 0x464d55,
+                border: 0x7c8085,
+                divider: 0xc5c8cb,
+            },
+            (Self::Graphite, true) => Colours {
+                surface: 0x1d1f21,
+                paper: 0x242629,
+                text: 0xf0f1f3,
+                muted: 0xc3c6cb,
+                selected: 0x383c41,
+                accent: 0xcad0da,
+                border: 0x777e85,
+                divider: 0x585f67,
             },
         })
     }
@@ -145,7 +217,10 @@ mod tests {
 
     #[test]
     fn launcher_presets_keep_label_contrast_in_both_themes() {
-        for preset in [LauncherPreset::Mist, LauncherPreset::Sand] {
+        for preset in LAUNCHER_PRESETS
+            .into_iter()
+            .filter(|preset| *preset != LauncherPreset::Theme)
+        {
             for dark in [false, true] {
                 let colours = preset.colours(dark).unwrap();
                 for fill in [colours.surface, colours.paper, colours.selected] {

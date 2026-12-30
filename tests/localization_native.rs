@@ -209,7 +209,7 @@ fn portable_language_pack_is_used_by_settings_and_presets() {
             child.0.id(),
             code,
             scale,
-            expected.text("ui.choose"),
+            [expected.text("ui.choose"), expected.text("ui.sound_select")],
             expected.text("ui.result_divider_color"),
         );
         native_snapshot::save(settings, &format!("language-{code}-{scale}-settings"));
@@ -231,7 +231,7 @@ fn assert_settings_actions(
     pid: u32,
     code: &str,
     scale: &str,
-    choose: &str,
+    [choose, sound_select]: [&str; 2],
     divider: &str,
 ) {
     let index = |key| {
@@ -287,8 +287,8 @@ fn assert_settings_actions(
         let check = |id, extra| check_control(GetDlgItem(settings, id), extra);
         page(0);
         let sound = index("PopupFileName");
-        assert_eq!(text(GetDlgItem(settings, 2500 + sound)), choose);
-        check(2500 + sound, 4);
+        assert_eq!(text(GetDlgItem(settings, 2500 + sound)), sound_select);
+        check(2500 + sound, 27);
         if code == "de" {
             assert_file_tip(settings, pid, 2400 + sound, "sound", "wav");
         }

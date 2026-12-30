@@ -119,12 +119,11 @@ impl Backup {
         let background_name = settings.get("BGFileName");
         let (background_status, background) = media(base, &background_name, BACKGROUND)?;
         let sound_name = settings.get("PopupFileName");
-        let (sound_status, sound) =
-            if sound_name.eq_ignore_ascii_case(crate::preferences::DEFAULT_POPUP_SOUND) {
-                (Media::Default, None)
-            } else {
-                media(base, &sound_name, SOUND)?
-            };
+        let (sound_status, sound) = if crate::popup_sound::uses_packaged_audio(&sound_name) {
+            (Media::Default, None)
+        } else {
+            media(base, &sound_name, SOUND)?
+        };
         Ok(Self {
             manifest: Manifest {
                 version: if contents == Contents::ALL { 1 } else { 2 },
@@ -222,7 +221,7 @@ impl Backup {
                 version: 2,
                 created: 0,
                 background: missing(&settings.get("BGFileName")),
-                sound: if sound.eq_ignore_ascii_case(crate::preferences::DEFAULT_POPUP_SOUND) {
+                sound: if crate::popup_sound::uses_packaged_audio(&sound) {
                     Media::Default
                 } else {
                     missing(&sound)
@@ -484,6 +483,35 @@ mod tests {
             Backup::load_restore_source(&file).err().unwrap(),
             crate::preferences::SETTINGS_IMPORT_FORMAT_ERROR,
         );
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn builtin_popup_sound_round_trips_without_a_media_file() {
+        let root = std::env::temp_dir().join(library::new_id());
+        let original = root.join("original").join(SHORTCUTS);
+        let target = root.join("restored").join(SHORTCUTS);
+        for path in [&original, &target] {
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, b"calc\tCalculator\tcalc.exe\t0\n").unwrap();
+        }
+        let settings = original.with_extension("settings.ini");
+        let mut prefs = Preferences::default();
+        prefs.set("PopupFileName", "builtin:clear-ping").unwrap();
+        fs::write(&settings, prefs.text()).unwrap();
+        assert_eq!(
+            Backup::load_restore_source(&settings).unwrap().sound(),
+            Media::Default
+        );
+        let zip = root.join("backup.zip");
+        Backup::capture(&original).unwrap().write(&zip).unwrap();
+        let backup = Backup::load(&zip).unwrap();
+        assert_eq!(backup.sound(), Media::Default);
+        assert!(backup.sound.is_none());
+        apply(&target, backup, (false, true)).unwrap();
+        let restored = Backup::capture(&target).unwrap();
+        assert_eq!(restored.settings.get("PopupFileName"), "builtin:clear-ping");
+        assert!(restored.sound.is_none());
         let _ = fs::remove_dir_all(root);
     }
 
