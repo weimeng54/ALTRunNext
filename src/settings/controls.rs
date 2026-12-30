@@ -278,7 +278,6 @@ pub(super) fn create(hwnd: HWND, instance: HINSTANCE, dpi: i32) -> Controls {
         for (id, label, x, y, w, h, page) in [
             (FONT_FAMILY, "", 350, 184, 140, 34, 4),
             (MENU_FONT_FAMILY, "", 350, 348, 140, 34, 4),
-            (MORE_COLORS, "ui.other_colors", 215, 613, 288, 36, 4),
         ] {
             let button = control("BUTTON", label, WS_TABSTOP, x, y, w, h, id);
             if matches!(id, FONT_FAMILY | MENU_FONT_FAMILY) {
@@ -287,6 +286,43 @@ pub(super) fn create(hwnd: HWND, instance: HINSTANCE, dpi: i32) -> Controls {
             }
             extra_controls.push((page, button));
         }
+        let advanced = layout::MORE_COLOURS;
+        let disclosure = control(
+            "BUTTON",
+            "ui.other_colors",
+            WS_TABSTOP,
+            advanced.x,
+            advanced.y,
+            advanced.w,
+            advanced.h,
+            MORE_COLORS,
+        );
+        extra_controls.push((layout::COLORS_PAGE, disclosure));
+        let palette_label = control(
+            "STATIC",
+            "ui.launcher_palette",
+            0,
+            228,
+            481,
+            125,
+            23,
+            colors::PRESET_LABEL,
+        );
+        let palette = control(
+            "BUTTON",
+            "ui.palette_theme",
+            WS_TABSTOP,
+            354,
+            477,
+            136,
+            27,
+            colors::PRESET,
+        );
+        SendMessageW(palette, WM_SETFONT, small_font as usize, 0);
+        extra_controls.extend([
+            (layout::COLORS_PAGE, palette),
+            (layout::COLORS_PAGE, palette_label),
+        ]);
         let undo = layout::COLOR_UNDO;
         let undo_button = control(
             "BUTTON",
@@ -494,7 +530,7 @@ fn create_fields(
                                 _ => 0,
                             },
                         );
-                        if matches!(*key, "MenuFont" | "ResultDividerColor") {
+                        if *key == "MenuFont" {
                             SendMessageW(field.label, WM_SETFONT, small_font as usize, 0);
                         }
                     }
@@ -616,18 +652,8 @@ fn create_fields(
                             if color { 27 } else { 34 },
                             PICK + index,
                         );
-                        if *key == "ResultDividerColor" {
-                            field.clear = control(
-                                "BUTTON",
-                                "ui.theme_divider_color",
-                                WS_TABSTOP,
-                                right - 132,
-                                y + (h - 27) / 2,
-                                74,
-                                27,
-                                CLEAR + index,
-                            );
-                            SendMessageW(field.clear, WM_SETFONT, small_font as usize, 0);
+                        if matches!(*key, "TextColor" | "ResultDividerColor") {
+                            SendMessageW(field.pick, WM_SETFONT, small_font as usize, 0);
                         }
                     }
                 }

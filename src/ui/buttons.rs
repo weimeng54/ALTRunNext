@@ -107,7 +107,17 @@ pub fn menu_button(item: &DRAWITEMSTRUCT, dpi: i32) {
         false,
         |dc, rect| fill(dc, &rect, theme::chrome()),
         dpi,
-        ButtonContent::Dropdown,
+        ButtonContent::Dropdown(None),
+    );
+}
+
+pub(crate) fn colour_menu_button(item: &DRAWITEMSTRUCT, dpi: i32, colour: u32) {
+    draw_button(
+        item,
+        false,
+        |dc, rect| fill(dc, &rect, theme::control_surface()),
+        dpi,
+        ButtonContent::Dropdown(Some(colour)),
     );
 }
 
@@ -122,7 +132,7 @@ pub(crate) fn caption_button(
 
 enum ButtonContent {
     Label,
-    Dropdown,
+    Dropdown(Option<u32>),
     Icon(CaptionIcon),
 }
 
@@ -135,7 +145,7 @@ fn draw_button(
 ) {
     let dc = item.hDC;
     let rect = item.rcItem;
-    let menu_direction = if matches!(content, ButtonContent::Dropdown) {
+    let menu_direction = if matches!(content, ButtonContent::Dropdown(_)) {
         super::menu_style::button_direction(item.hwndItem)
     } else {
         None
@@ -181,11 +191,29 @@ fn draw_button(
         let old = SelectObject(dc, font);
         let mut label = rect;
         let caption = window_text(item.hwndItem);
-        if matches!(content, ButtonContent::Dropdown) {
+        if let ButtonContent::Dropdown(swatch) = content {
             let icon_and_gap = scaled(16, dpi);
-            let width = super::text_width(dc, &super::wide(&caption))
-                .min((rect.right - rect.left - scaled(12, dpi) - icon_and_gap).max(1));
-            label.left += (rect.right - rect.left - width - icon_and_gap) / 2;
+            let swatch_space = swatch.map_or(0, |_| scaled(20, dpi));
+            let width = super::text_width(dc, &super::wide(&caption)).min(
+                (rect.right - rect.left - scaled(12, dpi) - icon_and_gap - swatch_space).max(1),
+            );
+            label.left += (rect.right - rect.left - width - icon_and_gap - swatch_space) / 2;
+            if let Some(colour) = swatch {
+                let top = (rect.top + rect.bottom - scaled(12, dpi)) / 2;
+                rounded(
+                    dc,
+                    RECT {
+                        left: label.left,
+                        top,
+                        right: label.left + scaled(12, dpi),
+                        bottom: top + scaled(12, dpi),
+                    },
+                    scaled(4, dpi),
+                    colour,
+                    theme::border(),
+                );
+                label.left += swatch_space;
+            }
             label.right = label.left + width;
             chevron(
                 dc,

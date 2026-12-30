@@ -2,7 +2,9 @@
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 
 //! Shared native theme; COLORREF values are written through rgb() to avoid BGR mistakes.
+mod launcher_palette;
 mod windows;
+pub(crate) use launcher_palette::{LAUNCHER_PRESETS, LauncherPreset};
 pub(crate) use windows::{CHANGED, applied_mode, menu_font, notify_language, publish, watch};
 
 pub const fn rgb(r: u32, g: u32, b: u32) -> u32 {
@@ -29,8 +31,9 @@ struct Palette {
     highlight_text: Option<u32>,
     accent: u32,
     border: u32,
+    divider: Option<u32>,
 }
-thread_local! {static PALETTE:std::cell::Cell<Palette>=const{std::cell::Cell::new(Palette{surface:SURFACE,paper:PAPER,text:TEXT,muted:MUTED,selection:SELECTION,highlight_text:None,accent:ACCENT,border:BORDER})};}
+thread_local! {static PALETTE:std::cell::Cell<Palette>=const{std::cell::Cell::new(Palette{surface:SURFACE,paper:PAPER,text:TEXT,muted:MUTED,selection:SELECTION,highlight_text:None,accent:ACCENT,border:BORDER,divider:None})};}
 pub fn surface() -> u32 {
     PALETTE.with(|p| p.get().surface)
 }
@@ -208,6 +211,8 @@ pub fn control_surface() -> u32 {
 pub fn divider() -> u32 {
     if high_contrast() {
         border()
+    } else if let Some(colour) = PALETTE.with(|palette| palette.get().divider) {
+        colour
     } else if DARK.with(std::cell::Cell::get) {
         rgb(52, 62, 74)
     } else {
@@ -268,6 +273,7 @@ fn install_palette(prefs: &altrun_probe::preferences::Preferences, custom: bool)
                     highlight_text: Some(GetSysColor(COLOR_HIGHLIGHTTEXT)),
                     accent: GetSysColor(COLOR_WINDOWTEXT),
                     border: GetSysColor(COLOR_WINDOWTEXT),
+                    divider: None,
                 })
             });
         }
@@ -309,6 +315,7 @@ fn install_palette(prefs: &altrun_probe::preferences::Preferences, custom: bool)
             highlight_text: None,
             accent: rgb(154, 199, 255),
             border: rgb(101, 119, 138),
+            divider: None,
         }
     } else {
         Palette {
@@ -320,8 +327,13 @@ fn install_palette(prefs: &altrun_probe::preferences::Preferences, custom: bool)
             highlight_text: None,
             accent: ACCENT,
             border: BORDER,
+            divider: None,
         }
     };
+    let preset = LauncherPreset::read(prefs);
+    if custom {
+        launcher_palette::apply(preset, dark, &mut palette);
+    }
     let defaults = altrun_probe::preferences::Preferences::default();
     for (key, target) in [
         ("TitleColor", &mut palette.surface),
@@ -332,7 +344,7 @@ fn install_palette(prefs: &altrun_probe::preferences::Preferences, custom: bool)
         let value = prefs.get(key);
         if custom
             && (key != "TextColor" || prefs.flag("UseCustomTextColor"))
-            && value != defaults.get(key)
+            && (value != defaults.get(key) || key == "TextColor" && preset != LauncherPreset::Theme)
             && let Ok(value) = altrun_probe::preferences::parse_colour(&value)
         {
             *target = value;

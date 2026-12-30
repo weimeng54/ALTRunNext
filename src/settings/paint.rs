@@ -49,6 +49,15 @@ pub(super) fn draw(item: &DRAWITEMSTRUCT) {
                 },
                 DT_CENTER,
             );
+        } else if id == colors::PRESET {
+            colors::draw_selector(item, None);
+        } else if let Some(key) = id
+            .checked_sub(PICK)
+            .and_then(|i| SPECS.get(i))
+            .map(|spec| spec.key)
+            .filter(|key| matches!(*key, "TextColor" | "ResultDividerColor"))
+        {
+            colors::draw_selector(item, Some(key));
         } else if let Some((key, preset_index)) = if (SOLID_DEFAULT..=SOLID_PICK).contains(&id) {
             Some((
                 "TitleColor",

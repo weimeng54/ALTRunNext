@@ -6,6 +6,11 @@
 
 ## [未发布 / Unreleased]
 
+### 新增 / Added
+
+- 「字体与颜色」可为启动面板选择雾蓝或暖砂配色，并在预览中查看整套效果。文字和分隔线可分别随方案或自定义，高级颜色在预览下方展开。\
+  Fonts and Colors adds Mist Blue and Warm Sand launcher palettes with a live preview. Text and dividers can follow the palette or use custom colors. Advanced colors expand below the preview.
+
 ### 修复 / Fixed
 
 - 启动项等待 Windows 响应时，仍可呼出面板并启动其他项目。同一个项目在等待期间只提交一次。\

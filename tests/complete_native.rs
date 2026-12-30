@@ -16,7 +16,8 @@ use windows_sys::Win32::UI::Controls::{
 };
 use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    IsWindowEnabled, RegisterHotKey, UnregisterHotKey,
+    INPUT, INPUT_0, INPUT_KEYBOARD, IsWindowEnabled, KEYBDINPUT, KEYEVENTF_KEYUP, RegisterHotKey,
+    SendInput, UnregisterHotKey, VK_DOWN, VK_HOME, VK_RETURN,
 };
 use windows_sys::Win32::{Foundation::*, Graphics::Gdi::*, UI::WindowsAndMessaging::*};
 #[repr(C)]
@@ -546,6 +547,53 @@ fn click_tab_and_wait_for_pixels(hwnd: HWND, page: usize, field: &str, screensho
     }
 }
 
+fn choose_palette(hwnd: HWND, shot: &str) {
+    unsafe {
+        let mut pid = 0;
+        GetWindowThreadProcessId(hwnd, &mut pid);
+        assert_ne!(PostMessageW(hwnd, WM_COMMAND, 2382, 0), 0);
+        let mut menu = null_mut();
+        wait(|| {
+            let class = wide("#32768");
+            let mut previous = null_mut();
+            loop {
+                let next = FindWindowExW(null_mut(), previous, class.as_ptr(), std::ptr::null());
+                if next.is_null() {
+                    return false;
+                }
+                let mut owner = 0;
+                GetWindowThreadProcessId(next, &mut owner);
+                if owner == pid && IsWindowVisible(next) != 0 {
+                    menu = next;
+                    return true;
+                }
+                previous = next;
+            }
+        });
+        native_snapshot::save(menu, shot);
+        let keys = [VK_HOME, VK_DOWN, VK_RETURN]
+            .into_iter()
+            .flat_map(|key| {
+                [0, KEYEVENTF_KEYUP].map(|flags| INPUT {
+                    r#type: INPUT_KEYBOARD,
+                    Anonymous: INPUT_0 {
+                        ki: KEYBDINPUT {
+                            wVk: key,
+                            dwFlags: flags,
+                            ..Default::default()
+                        },
+                    },
+                })
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            SendInput(keys.len() as u32, keys.as_ptr(), size_of::<INPUT>() as i32),
+            keys.len() as u32
+        );
+        wait(|| IsWindowVisible(menu) == 0);
+    }
+}
+
 fn settings_design(hwnd: HWND) {
     let pages = [
         "general",
@@ -586,24 +634,20 @@ fn settings_design(hwnd: HWND) {
             select_page(hwnd, 4);
             let undo_colors = GetDlgItem(hwnd, 2379);
             let custom_color = setting(hwnd, "UseCustomTextColor");
-            let original_color = SendMessageW(custom_color, BM_GETCHECK, 0, 0);
+            let preset = GetDlgItem(hwnd, 2382);
+            let original_palette = text(preset);
             assert_ne!(IsWindowVisible(undo_colors), 0);
             assert_eq!(IsWindowEnabled(undo_colors), 0);
-            SendMessageW(custom_color, BM_CLICK, 0, 0);
-            assert_ne!(
-                SendMessageW(custom_color, BM_GETCHECK, 0, 0),
-                original_color
-            );
+            choose_palette(hwnd, &format!("settings-palette-menu-{theme}"));
+            wait(|| text(preset) != original_palette && IsWindowEnabled(undo_colors) != 0);
             assert_ne!(IsWindowEnabled(undo_colors), 0);
+            native_snapshot::save(hwnd, &format!("settings-palette-{theme}"));
             let title = setting(hwnd, "TitleFont");
             let size = text(title).parse::<i32>().unwrap();
             SendMessageW(title, WM_KEYDOWN, 0x26, 0);
             assert_eq!(text(title), (size + 1).to_string());
             command(hwnd, 2379);
-            assert_eq!(
-                SendMessageW(custom_color, BM_GETCHECK, 0, 0),
-                original_color
-            );
+            assert_eq!(text(preset), original_palette);
             assert_eq!(IsWindowEnabled(undo_colors), 0);
             assert_eq!(text(title), (size + 1).to_string());
             SendMessageW(title, WM_KEYDOWN, 0x28, 0);
@@ -617,7 +661,11 @@ fn settings_design(hwnd: HWND) {
             SendMessageW(menu_size, WM_KEYDOWN, 0x28, 0);
             command(hwnd, 2343);
             assert_eq!(IsWindowVisible(setting(hwnd, "TitleColor")), 0);
-            assert_ne!(IsWindowVisible(setting(hwnd, "UseCustomTextColor")), 0);
+            assert_eq!(IsWindowVisible(custom_color), 0);
+            assert_ne!(
+                IsWindowVisible(GetDlgItem(hwnd, (2500 + setting_index("TextColor")) as i32)),
+                0
+            );
             assert_ne!(
                 IsWindowVisible(GetDlgItem(
                     hwnd,

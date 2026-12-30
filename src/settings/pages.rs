@@ -124,7 +124,7 @@ pub(super) fn choices(key: &str) -> &'static [(&'static str, &'static str)] {
 }
 
 fn hidden_field(key: &str) -> bool {
-    matches!(key, "Theme" | "ShowSkin")
+    matches!(key, "Theme" | "ShowSkin" | "UseCustomTextColor")
 }
 
 pub(super) fn switch_field(spec: &altrun_probe::preferences::Spec) -> bool {

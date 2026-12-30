@@ -115,6 +115,7 @@ pub const SPECS: &[Spec] = &[
     spec!("Lang", "settings.display_language", Text, "system"),
     spec!("WorkingDirectory", "ui.default_working_directory", Text, ""),
     spec!("Theme", "ui.theme_light_dark_system", Text, "light"),
+    spec!("LauncherPalette", "ui.launcher_palette", Text, "theme"),
     spec!(
         "PositionMode",
         "ui.remember_launcher_position",

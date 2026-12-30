@@ -24,7 +24,19 @@ pub(super) fn preset(index: usize) -> String {
 }
 
 pub(super) fn swatch_colour(key: &str, value: &str) -> u32 {
-    let _preview = EDITOR.with(|state| state.borrow().as_ref().unwrap().preview.palette.enter());
+    let (preview, custom_text) = EDITOR.with(|cell| {
+        let state = cell.borrow();
+        let s = state.as_ref().unwrap();
+        (s.preview.palette, s.draft.flag("UseCustomTextColor"))
+    });
+    let _preview = preview.enter();
+    if key == "TextColor" {
+        return if custom_text && !theme::high_contrast() {
+            altrun_probe::preferences::parse_colour(value).unwrap_or_else(|_| theme::text())
+        } else {
+            theme::text()
+        };
+    }
     if value == SPECS[spec_index(key)].default {
         match key {
             "TitleColor" => theme::surface(),

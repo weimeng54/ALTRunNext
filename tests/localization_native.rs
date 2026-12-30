@@ -316,7 +316,13 @@ fn assert_settings_actions(
         check(2342, 16);
         check(2343, 30);
         check(2379, 4);
-        check(2600 + index("ResultDividerColor"), 4);
+        for button in [
+            2382,
+            2500 + index("TextColor"),
+            2500 + index("ResultDividerColor"),
+        ] {
+            check(button, 45);
+        }
         check_control(
             FindWindowExW(
                 settings,

@@ -29,6 +29,15 @@ struct Columns {
     label: i32,
     shortcut: i32,
     cascade: bool,
+    swatches: bool,
+}
+
+const SWATCH_SPACE: i32 = 56;
+
+enum Decoration {
+    Plain,
+    Literal,
+    Swatches([u32; 3]),
 }
 
 struct Item {
@@ -41,6 +50,7 @@ struct Item {
     shortcut: String,
     child: bool,
     rule: bool,
+    swatches: Option<[u32; 3]>,
 }
 
 pub(crate) struct PopupStyle {
@@ -104,16 +114,27 @@ impl PopupStyle {
             &crate::localization::tr(key),
             state,
             null_mut(),
-            false,
+            Decoration::Plain,
+        );
+    }
+
+    pub(crate) fn palette(&mut self, id: usize, key: &str, checked: bool, colours: [u32; 3]) {
+        self.insert(
+            self.root,
+            id,
+            &crate::localization::tr(key),
+            if checked { MFS_CHECKED } else { 0 },
+            null_mut(),
+            Decoration::Swatches(colours),
         );
     }
 
     pub(crate) fn raw(&mut self, id: usize, value: &str) {
-        self.insert(self.root, id, value, 0, null_mut(), true);
+        self.insert(self.root, id, value, 0, null_mut(), Decoration::Literal);
     }
 
     pub(crate) fn separator(&mut self, menu: HMENU) {
-        self.insert(menu, 0, "", MFS_DISABLED, null_mut(), false);
+        self.insert(menu, 0, "", MFS_DISABLED, null_mut(), Decoration::Plain);
     }
 
     pub(crate) fn submenu(&mut self, key: &str) -> Option<HMENU> {
@@ -122,7 +143,14 @@ impl PopupStyle {
             if child.is_null() {
                 return None;
             }
-            if self.insert(self.root, 0, &crate::localization::tr(key), 0, child, false) {
+            if self.insert(
+                self.root,
+                0,
+                &crate::localization::tr(key),
+                0,
+                child,
+                Decoration::Plain,
+            ) {
                 Some(child)
             } else {
                 DestroyMenu(child);
@@ -142,8 +170,13 @@ impl PopupStyle {
         name: &str,
         state: u32,
         child: HMENU,
-        raw: bool,
+        decoration: Decoration,
     ) -> bool {
+        let raw = matches!(decoration, Decoration::Literal);
+        let swatches = match decoration {
+            Decoration::Swatches(colours) => Some(colours),
+            _ => None,
+        };
         let rule = !raw && id == 0 && child.is_null();
         let (label, shortcut) = if raw {
             (name, "")
@@ -183,6 +216,7 @@ impl PopupStyle {
         columns.label = columns.label.max(label_width);
         columns.shortcut = columns.shortcut.max(shortcut_width);
         columns.cascade |= !child.is_null();
+        columns.swatches |= swatches.is_some();
         self.items.insert(
             data,
             Item {
@@ -193,6 +227,7 @@ impl PopupStyle {
                 shortcut: shortcut.to_owned(),
                 child: !child.is_null(),
                 rule,
+                swatches,
             },
         );
         true

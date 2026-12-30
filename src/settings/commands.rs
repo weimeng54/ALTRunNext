@@ -13,6 +13,10 @@ pub(super) fn handle_command(hwnd: HWND, w: WPARAM, l: LPARAM) -> LRESULT {
         colors::undo(hwnd);
         return 0;
     }
+    if code == BN_CLICKED && id == colors::PRESET {
+        colors::open_menu(hwnd, id, None);
+        return 0;
+    }
     if code == BN_CLICKED && framing::command(hwnd, id) {
         return 0;
     }
@@ -168,7 +172,9 @@ pub(super) fn handle_command(hwnd: HWND, w: WPARAM, l: LPARAM) -> LRESULT {
             framing::flush(hwnd);
         }
         stop_capture();
-        if spec.key.ends_with("Color") {
+        if matches!(spec.key, "TextColor" | "ResultDividerColor") {
+            colors::open_menu(hwnd, id, Some(spec.key));
+        } else if spec.key.ends_with("Color") {
             choose_colour(hwnd, spec.key);
         } else {
             let value = fields()[index].value;
@@ -195,10 +201,6 @@ pub(super) fn handle_command(hwnd: HWND, w: WPARAM, l: LPARAM) -> LRESULT {
     }
     if let Some(index) = id.checked_sub(CLEAR).filter(|index| *index < SPECS.len()) {
         stop_capture();
-        if SPECS[index].key == "ResultDividerColor" {
-            set_colour("ResultDividerColor", SPECS[index].default);
-            return 0;
-        }
         unsafe {
             SetWindowTextW(fields()[index].value, wide("").as_ptr());
         }

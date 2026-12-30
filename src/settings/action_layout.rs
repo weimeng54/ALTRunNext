@@ -63,39 +63,40 @@ pub(super) fn place(hwnd: HWND, dpi: i32, fields: &[Field]) {
         place(button, font_x, y, 490 - font_x, 34);
     }
 
-    let (index, divider, bounds) = row("ResultDividerColor");
-    let x = bounds.x + 13;
-    let swatch_right = bounds.x + bounds.w - 13;
-    let swatch_width = 38;
-    let right = swatch_right - swatch_width - 8;
-    let follow = width(CLEAR + index, 74, 12);
-    ui::move_action(
-        divider.pick,
-        BoxRect::new(
-            swatch_right - swatch_width,
-            bounds.y + (bounds.h - 27) / 2,
-            swatch_width,
-            27,
-        ),
-        dpi,
-    );
+    let selector = control(colors::PRESET);
+    let selector_font = unsafe { SendMessageW(selector, WM_GETFONT, 0, 0) as HFONT };
+    let selector_width = theme::LAUNCHER_PRESETS
+        .map(theme::LauncherPreset::label)
+        .into_iter()
+        .chain(["ui.palette_follow", "ui.palette_custom"])
+        .map(|key| ui::caption_width(hwnd, selector_font, dpi, key) + 50)
+        .max()
+        .unwrap_or(128)
+        .max(128);
+    let right = 490;
+    let label_width = right - selector_width - 228 - 8;
+    place(colors::PRESET_LABEL, 228, 480, label_width, 23);
     place(
-        CLEAR + index,
-        right - follow,
-        bounds.y + (bounds.h - 27) / 2,
-        follow,
+        colors::PRESET,
+        right - selector_width,
+        478,
+        selector_width,
         27,
     );
-    ui::move_action(
-        divider.label,
-        BoxRect::new(
-            x,
-            bounds.y + (bounds.h - 21) / 2,
-            right - follow - x - 6,
-            23,
-        ),
-        dpi,
-    );
+    for key in ["TextColor", "ResultDividerColor"] {
+        let (_, colour, bounds) = row(key);
+        let center = bounds.y + bounds.h / 2;
+        ui::move_action(
+            colour.label,
+            BoxRect::new(228, center - 10, label_width, 23),
+            dpi,
+        );
+        ui::move_action(
+            colour.pick,
+            BoxRect::new(right - selector_width, center - 13, selector_width, 27),
+            dpi,
+        );
+    }
 
     let custom = width(SOLID_PICK, 104, 34);
     let chips = (264 - custom - 4 * 6) / 4;

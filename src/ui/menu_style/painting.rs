@@ -14,6 +14,7 @@ impl PopupStyle {
         let columns = &self.columns[&item.menu];
         let padding = 25
             + 14
+            + if columns.swatches { SWATCH_SPACE } else { 0 }
             + if columns.shortcut != 0 { 18 } else { 0 }
             + if columns.cascade { 12 } else { 0 };
         let width = (columns.label + columns.shortcut + scaled(padding, self.dpi))
@@ -81,9 +82,28 @@ impl PopupStyle {
             theme::text()
         };
         let cols = &self.columns[&item.menu];
-        let right = rect.right - px(if cols.cascade { 26 } else { 14 });
+        let swatch_right = rect.right - px(if cols.cascade { 26 } else { 14 });
+        let right = swatch_right - if cols.swatches { px(SWATCH_SPACE) } else { 0 };
         let left = rect.left + px(25);
         let shortcut_width = cols.shortcut.min((right - left - px(18)).max(0));
+        if let Some(colours) = item.swatches {
+            let top = (rect.top + rect.bottom - px(12)) / 2;
+            for (index, colour) in colours.into_iter().enumerate() {
+                let left = swatch_right - px(44 - index as i32 * 16);
+                ui::rounded(
+                    dc,
+                    RECT {
+                        left,
+                        top,
+                        right: left + px(12),
+                        bottom: top + px(12),
+                    },
+                    px(4),
+                    colour,
+                    theme::border(),
+                );
+            }
+        }
         unsafe {
             let saved = SaveDC(dc);
             SelectObject(dc, self.font);

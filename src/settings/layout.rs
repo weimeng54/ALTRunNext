@@ -14,6 +14,7 @@ pub const IMAGE_BACKGROUND: BoxRect = BoxRect::new(CONTENT, 284, 290, 274);
 pub const COLORS_PAGE: usize = 4;
 pub const COLOR_CARD: BoxRect = BoxRect::new(CONTENT, 469, 290, 132);
 pub const COLOR_UNDO: BoxRect = BoxRect::new(CONTENT + 128, 437, COLOR_CARD.w - 128, 26);
+pub const MORE_COLOURS: BoxRect = BoxRect::new(RIGHT, 437, 549, 34);
 pub const THEME_SEGMENTS: BoxRect = BoxRect::new(226, 191, 266, 38);
 pub const BACKGROUND_SEGMENTS: BoxRect = BoxRect::new(226, 295, 266, 38);
 pub const EXTRA_COLORS: BoxRect = BoxRect::new(RIGHT, 478, 549, 161);
@@ -140,7 +141,7 @@ pub fn field(key: &str) -> Placement {
         "ListFont" => (215, 304, 288, 40, 78, "ui.result_size"),
         "MenuFont" => (215, 386, 288, 40, 78, ""),
         "UseCustomTextColor" => (215, 470, 288, 43, 0, ""),
-        "TextColor" => (215, 513, 288, 43, 130, "ui.custom_text_color"),
+        "TextColor" => (215, 513, 288, 43, 130, ""),
         "ResultDividerColor" => (215, 557, 288, 43, 119, ""),
         "TitleColor" => (525, 479, 547, 39, 207, ""),
         "KeywordColor" => (525, 518, 547, 40, 207, ""),

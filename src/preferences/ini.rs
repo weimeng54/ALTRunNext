@@ -42,6 +42,7 @@ impl Preferences {
             let keys: &[&str] = if section.eq_ignore_ascii_case("GUI") {
                 &[
                     "Theme",
+                    "LauncherPalette",
                     "PositionMode",
                     "BGCrop",
                     "BGStrength",

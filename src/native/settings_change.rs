@@ -97,6 +97,7 @@ fn update(hwnd: HWND, old: &Preferences, next: &Preferences) {
     }
 
     let colours = any(&[
+        "LauncherPalette",
         "TitleColor",
         "KeywordColor",
         "ListColor",
