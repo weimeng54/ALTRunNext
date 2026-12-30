@@ -10,14 +10,15 @@ use std::{
     time::{Duration, Instant},
 };
 use windows_sys::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
+use windows_sys::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 use windows_sys::Win32::System::{DataExchange::*, Memory::*};
 use windows_sys::Win32::UI::Controls::{
     LVM_GETITEMCOUNT, TB_ENDTRACK, TB_THUMBTRACK, TBM_SETPOS, WM_MOUSEHOVER, WM_MOUSELEAVE,
 };
 use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    INPUT, INPUT_0, INPUT_KEYBOARD, IsWindowEnabled, KEYBDINPUT, KEYEVENTF_KEYUP, RegisterHotKey,
-    SendInput, UnregisterHotKey, VK_DOWN, VK_HOME, VK_RETURN,
+    INPUT, INPUT_0, INPUT_MOUSE, IsWindowEnabled, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP,
+    MOUSEINPUT, RegisterHotKey, SendInput, SetFocus, UnregisterHotKey,
 };
 use windows_sys::Win32::{Foundation::*, Graphics::Gdi::*, UI::WindowsAndMessaging::*};
 #[repr(C)]
@@ -550,7 +551,22 @@ fn click_tab_and_wait_for_pixels(hwnd: HWND, page: usize, field: &str, screensho
 fn choose_palette(hwnd: HWND, shot: &str) {
     unsafe {
         let mut pid = 0;
-        GetWindowThreadProcessId(hwnd, &mut pid);
+        let target_thread = GetWindowThreadProcessId(hwnd, &mut pid);
+        let current_thread = GetCurrentThreadId();
+        let foreground_thread = GetWindowThreadProcessId(GetForegroundWindow(), null_mut());
+        let attach_foreground = foreground_thread != 0
+            && foreground_thread != target_thread
+            && foreground_thread != current_thread;
+        if attach_foreground {
+            AttachThreadInput(current_thread, foreground_thread, 1);
+        }
+        assert_ne!(AttachThreadInput(current_thread, target_thread, 1), 0);
+        SetForegroundWindow(hwnd);
+        SetFocus(GetDlgItem(hwnd, 2382));
+        AttachThreadInput(current_thread, target_thread, 0);
+        if attach_foreground {
+            AttachThreadInput(current_thread, foreground_thread, 0);
+        }
         assert_ne!(PostMessageW(hwnd, WM_COMMAND, 2382, 0), 0);
         let mut menu = null_mut();
         wait(|| {
@@ -571,26 +587,32 @@ fn choose_palette(hwnd: HWND, shot: &str) {
             }
         });
         native_snapshot::save(menu, shot);
-        let keys = [VK_HOME, VK_DOWN, VK_RETURN]
-            .into_iter()
-            .flat_map(|key| {
-                [0, KEYEVENTF_KEYUP].map(|flags| INPUT {
-                    r#type: INPUT_KEYBOARD,
-                    Anonymous: INPUT_0 {
-                        ki: KEYBDINPUT {
-                            wVk: key,
-                            dwFlags: flags,
-                            ..Default::default()
-                        },
-                    },
-                })
-            })
-            .collect::<Vec<_>>();
-        assert_eq!(
-            SendInput(keys.len() as u32, keys.as_ptr(), size_of::<INPUT>() as i32),
-            keys.len() as u32
+        let mut cursor = POINT::default();
+        assert_ne!(GetCursorPos(&mut cursor), 0);
+        let row = bounds(menu);
+        // The centre is the second of three equal-height preset rows.
+        assert_ne!(
+            SetCursorPos((row.left + row.right) / 2, (row.top + row.bottom) / 2),
+            0
         );
+        thread::sleep(Duration::from_millis(150));
+        let click = [MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP].map(|flags| INPUT {
+            r#type: INPUT_MOUSE,
+            Anonymous: INPUT_0 {
+                mi: MOUSEINPUT {
+                    dwFlags: flags,
+                    ..Default::default()
+                },
+            },
+        });
+        let sent = SendInput(
+            click.len() as u32,
+            click.as_ptr(),
+            size_of::<INPUT>() as i32,
+        );
+        assert_eq!(sent, click.len() as u32);
         wait(|| IsWindowVisible(menu) == 0);
+        SetCursorPos(cursor.x, cursor.y);
     }
 }
 

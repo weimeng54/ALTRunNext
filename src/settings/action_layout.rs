@@ -69,7 +69,7 @@ pub(super) fn place(hwnd: HWND, dpi: i32, fields: &[Field]) {
         .map(theme::LauncherPreset::label)
         .into_iter()
         .chain(["ui.palette_follow", "ui.palette_custom"])
-        .map(|key| ui::caption_width(hwnd, selector_font, dpi, key) + 50)
+        .map(|key| ui::caption_width(hwnd, selector_font, dpi, key) + 52)
         .max()
         .unwrap_or(128)
         .max(128);
