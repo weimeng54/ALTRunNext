@@ -14,7 +14,6 @@ pub(super) struct LaunchAttempt {
     query: String,
     parameter: Option<String>,
     prompt: Option<HWND>,
-    foreground: HWND,
     elevated: bool,
 }
 
@@ -134,7 +133,7 @@ pub(super) fn launch_selected_with(run_as_admin: bool) {
 }
 
 fn start_launch(entry: Entry, query: String, parameter: Option<String>, prompt: Option<HWND>) {
-    let (hwnd, foreground, generation, mut context, result_sender) = STATE.with(|c| {
+    let (hwnd, generation, mut context, result_sender) = STATE.with(|c| {
         let mut state = c.borrow_mut();
         let s = state.as_mut().unwrap();
         s.generation = s.generation.wrapping_add(1);
@@ -144,12 +143,10 @@ fn start_launch(entry: Entry, query: String, parameter: Option<String>, prompt: 
             query,
             parameter: parameter.clone(),
             prompt,
-            foreground: null_mut(),
             elevated: entry.run_as_admin,
         });
         (
             s.hwnd,
-            s.context.window_id as HWND,
             s.generation,
             s.context.clone(),
             s.launch_sender.clone(),
@@ -157,23 +154,6 @@ fn start_launch(entry: Entry, query: String, parameter: Option<String>, prompt: 
     });
     if prompt.is_none() {
         unsafe { ShowWindow(hwnd, SW_HIDE) };
-        let after_hide = unsafe { GetForegroundWindow() };
-        STATE.with(|cell| {
-            let mut state = cell.borrow_mut();
-            if let Some(attempt) = state
-                .as_mut()
-                .unwrap()
-                .launches
-                .iter_mut()
-                .find(|attempt| attempt.generation == generation)
-            {
-                attempt.foreground = if after_hide.is_null() {
-                    foreground
-                } else {
-                    after_hide
-                };
-            }
-        });
     }
     let owner = hwnd as usize;
     let language = crate::localization::current();
@@ -239,7 +219,6 @@ fn finish_launch(generation: u64, result: Result<(), String>) {
             query,
             parameter,
             prompt,
-            foreground,
             ..
         } = s.launches.swap_remove(index);
         if result.is_ok() {
@@ -258,9 +237,9 @@ fn finish_launch(generation: u64, result: Result<(), String>) {
             s.usage_writer.publish(change);
             super::search::update_frequency(s, &id);
         }
-        Some((generation == s.generation, prompt, foreground))
+        Some((generation == s.generation, prompt))
     });
-    let Some((current, prompt, foreground)) = attempt else {
+    let Some((current, prompt)) = attempt else {
         return;
     };
     trace_event(if result.is_ok() {
@@ -275,7 +254,6 @@ fn finish_launch(generation: u64, result: Result<(), String>) {
     } else if current
         && !parameter_open()
         && !CONFIRMING_DELETE.get()
-        && unsafe { GetForegroundWindow() } == foreground
         && let Err(message) = result
     {
         show_inline_error(&message);

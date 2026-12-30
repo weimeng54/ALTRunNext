@@ -56,7 +56,7 @@ pub(super) fn show_focused(hwnd: HWND, edit: HWND, from_hotkey: bool) {
 
 pub(super) fn show_inline_error(message: &str) {
     let (hwnd, edit) = set_inline_error(message);
-    unsafe { show_focused(hwnd, edit, false) };
+    show_focused(hwnd, edit, false);
 }
 
 pub(super) fn set_inline_error(message: &str) -> (HWND, HWND) {
