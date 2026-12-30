@@ -12,6 +12,8 @@ import wave
 RATE = 44_100
 OUT = Path(__file__).resolve().parent.parent / "assets" / "popup-sounds"
 LEVEL_WINDOW = round(.120 * RATE)
+# Give Windows audio processing time to drain the transient before the stream closes.
+SILENT_TAIL_FRAMES = round(.100 * RATE)
 
 
 def contour(t, attack, decay, duration):
@@ -73,7 +75,7 @@ def synthesize(generator, milliseconds):
 def save(name, frames):
     with wave.open(str(OUT / name), "wb") as output:
         output.setparams((1, 2, RATE, 0, "NONE", "not compressed"))
-        output.writeframes(frames.tobytes())
+        output.writeframes(frames.tobytes() + bytes(2 * SILENT_TAIL_FRAMES))
 
 
 def main():
