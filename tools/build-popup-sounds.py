@@ -40,27 +40,31 @@ def body(t, duration, frequency, strength):
 
 
 def ceramic(t, duration, noise):
-    tap = resonator(t, duration, [(1040, .64, .016), (1800, .22, .009), (2920, .10, .005)])
-    return tap + body(t, duration, 365, .17)
+    modes = [(745, .72, .024), (1385, .18, .014), (2140, .08, .008)]
+    return resonator(t, duration, modes) + body(t, duration, 360, .18)
 
 
 def ping(t, duration, noise):
-    phase = 920 * t + 165 * .014 * (1 - exp(-t / .014))
-    fundamental = .72 * sin(2 * pi * phase) * contour(t, .010, .021, duration)
-    shimmer = resonator(t, duration, [(2050, .14, .009), (3000, .07, .005)])
-    return fundamental + shimmer + body(t, duration, 415, .14)
+    # Slide downward through the body of the cue, as a droplet loses pitch.
+    phase = 790 * t + 900 * .026 * (1 - exp(-t / .026))
+    fundamental = .78 * sin(2 * pi * phase) * contour(t, .012, .032, duration)
+    shimmer = .14 * sin(4 * pi * phase) * contour(t, .007, .012, duration)
+    return fundamental + shimmer
 
 
 def snap(t, duration, noise):
-    click = .24 * noise * contour(t, .007, .006, duration)
-    parts = [(850, .57, .014), (1490, .17, .009), (2350, .08, .006)]
-    return click + resonator(t, duration, parts, attack=.008) + body(t, duration, 310, .23)
+    click = .52 * noise * contour(t, .003, .006, duration)
+    modes = [(465, .68, .021), (810, .26, .009), (1270, .09, .005)]
+    return click + resonator(t, duration, modes, attack=.007) + body(t, duration, 265, .18)
 
 
 def glass(t, duration, noise):
-    # Inharmonic overtones decay independently to give the note a glassy edge.
-    modes = [(990, .58, .022), (1630, .24, .013), (2450, .14, .008), (3410, .07, .005)]
-    return resonator(t, duration, modes, attack=.012) + body(t, duration, 435, .12)
+    modes = [(1560, .63, .017), (2370, .26, .013), (3430, .14, .009)]
+    strike = resonator(t, duration, modes, attack=.008)
+    echo_delay = .029
+    if t >= echo_delay:
+        strike += .54 * resonator(t - echo_delay, duration - echo_delay, modes, attack=.005)
+    return strike
 
 
 def synthesize(generator, milliseconds):
