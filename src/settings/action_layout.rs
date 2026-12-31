@@ -71,15 +71,21 @@ pub(super) fn place(hwnd: HWND, dpi: i32, fields: &[Field]) {
             .map(|label| ui::caption_width(hwnd, font, dpi, label) + 52)
             .fold(128, i32::max)
     };
-    let preset_labels = theme::LAUNCHER_PRESETS.map(theme::LauncherPreset::label);
+    let mut preset_labels = theme::LAUNCHER_PRESETS
+        .map(theme::LauncherPreset::label)
+        .to_vec();
+    preset_labels.push("ui.palette_custom");
     let palette_width = selector_width(control(colors::PRESET), &preset_labels);
     let right = 490;
-    let label_width = |width| right - width - 228 - 8;
+    let label_width = |label, button_width| {
+        let available = right - button_width - 228;
+        ui::action_width(label, dpi, 0, 2).clamp(available - 8, available - 4)
+    };
     place(
         colors::PRESET_LABEL,
         228,
         480,
-        label_width(palette_width),
+        label_width(control(colors::PRESET_LABEL), palette_width),
         23,
     );
     place(
@@ -95,7 +101,7 @@ pub(super) fn place(hwnd: HWND, dpi: i32, fields: &[Field]) {
         let width = selector_width(colour.pick, &["ui.palette_follow", "ui.palette_custom"]);
         ui::move_action(
             colour.label,
-            BoxRect::new(228, center - 10, label_width(width), 23),
+            BoxRect::new(228, center - 10, label_width(colour.label, width), 23),
             dpi,
         );
         ui::move_action(
