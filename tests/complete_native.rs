@@ -662,13 +662,21 @@ fn settings_design(hwnd: HWND) {
             let original_palette = text(preset);
             assert_ne!(IsWindowVisible(undo_colors), 0);
             assert_eq!(IsWindowEnabled(undo_colors), 0);
-            // The fifth of six equal-height rows is Dusk Violet.
-            choose_settings_menu(hwnd, 2382, &format!("settings-palette-menu-{theme}"), |h| {
-                h * 3 / 4
-            });
-            wait(|| text(preset) != original_palette && IsWindowEnabled(undo_colors) != 0);
-            assert_eq!(text(preset), "暮紫");
-            native_snapshot::save(hwnd, &format!("settings-palette-{theme}"));
+            for (row, key, label) in [
+                (1, "garnet", "石榴红"),
+                (2, "clay", "陶橙"),
+                (3, "lemon", "柠黄"),
+                (5, "lagoon", "湖青"),
+            ] {
+                choose_settings_menu(
+                    hwnd,
+                    2382,
+                    &format!("settings-palette-menu-{key}-{theme}"),
+                    |height| height * (2 * row + 1) / 20,
+                );
+                wait(|| text(preset) == label && IsWindowEnabled(undo_colors) != 0);
+                native_snapshot::save(hwnd, &format!("settings-palette-{key}-{theme}"));
+            }
             let title = setting(hwnd, "TitleFont");
             let size = text(title).parse::<i32>().unwrap();
             SendMessageW(title, WM_KEYDOWN, 0x26, 0);

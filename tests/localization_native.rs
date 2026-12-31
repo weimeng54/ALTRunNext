@@ -76,15 +76,15 @@ fn portable_language_pack_is_used_by_settings_and_presets() {
     let exe = root.join("ALTRunNext.exe");
     fs::copy(source, &exe).unwrap();
 
-    for (code, theme, scale) in [
-        ("ja", "light", "100"),
-        ("de", "dark", "125"),
-        ("fr", "light", "150"),
-        ("ko", "dark", "200"),
-        ("es", "light", "100"),
-        ("zh-Hant", "dark", "150"),
-        ("en", "light", "200"),
-        ("zh-Hans", "dark", "125"),
+    for (code, theme, scale, palette) in [
+        ("ja", "light", "100", "lemon"),
+        ("de", "dark", "125", "clay"),
+        ("fr", "light", "150", "clay"),
+        ("ko", "dark", "200", "lagoon"),
+        ("es", "light", "100", "lemon"),
+        ("zh-Hant", "dark", "150", "garnet"),
+        ("en", "light", "200", "garnet"),
+        ("zh-Hans", "dark", "125", "lagoon"),
     ] {
         let data = root.join("shortcuts.tsv");
         if data.exists() {
@@ -92,7 +92,7 @@ fn portable_language_pack_is_used_by_settings_and_presets() {
         }
         fs::write(
             root.join("shortcuts.settings.ini"),
-            format!("[GUI]\nLang={code}\nTheme={theme}\n"),
+            format!("[GUI]\nLang={code}\nTheme={theme}\nLauncherPalette={palette}\n"),
         )
         .unwrap();
         let child = Running(
@@ -209,7 +209,11 @@ fn portable_language_pack_is_used_by_settings_and_presets() {
             child.0.id(),
             code,
             scale,
-            [expected.text("ui.choose"), expected.text("ui.sound_select")],
+            [
+                expected.text("ui.choose"),
+                expected.text("ui.sound_select"),
+                expected.text(&format!("ui.palette_{palette}")),
+            ],
             expected.text("ui.result_divider_color"),
         );
         native_snapshot::save(settings, &format!("language-{code}-{scale}-settings"));
@@ -231,7 +235,7 @@ fn assert_settings_actions(
     pid: u32,
     code: &str,
     scale: &str,
-    [choose, sound_select]: [&str; 2],
+    [choose, sound_select, palette]: [&str; 3],
     divider: &str,
 ) {
     let index = |key| {
@@ -316,6 +320,8 @@ fn assert_settings_actions(
         check(2342, 16);
         check(2343, 30);
         check(2379, 4);
+        assert_eq!(text(GetDlgItem(settings, 2382)), palette);
+        check(2383, 2);
         for button in [
             2382,
             2500 + index("TextColor"),

@@ -7,6 +7,10 @@ use altrun_probe::preferences::Preferences;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum LauncherPreset {
     Theme,
+    Garnet,
+    Clay,
+    Lemon,
+    Lagoon,
     Mist,
     Sand,
     Moss,
@@ -14,12 +18,16 @@ pub(crate) enum LauncherPreset {
     Graphite,
 }
 
-pub(crate) const LAUNCHER_PRESETS: [LauncherPreset; 6] = [
+pub(crate) const LAUNCHER_PRESETS: [LauncherPreset; 10] = [
     LauncherPreset::Theme,
-    LauncherPreset::Mist,
-    LauncherPreset::Sand,
+    LauncherPreset::Garnet,
+    LauncherPreset::Clay,
+    LauncherPreset::Lemon,
     LauncherPreset::Moss,
+    LauncherPreset::Lagoon,
+    LauncherPreset::Mist,
     LauncherPreset::Dusk,
+    LauncherPreset::Sand,
     LauncherPreset::Graphite,
 ];
 
@@ -35,6 +43,10 @@ impl LauncherPreset {
     pub(crate) fn value(self) -> &'static str {
         match self {
             Self::Theme => "theme",
+            Self::Garnet => "garnet",
+            Self::Clay => "clay",
+            Self::Lemon => "lemon",
+            Self::Lagoon => "lagoon",
             Self::Mist => "mist",
             Self::Sand => "sand",
             Self::Moss => "moss",
@@ -46,6 +58,10 @@ impl LauncherPreset {
     pub(crate) fn label(self) -> &'static str {
         match self {
             Self::Theme => "ui.palette_theme",
+            Self::Garnet => "ui.palette_garnet",
+            Self::Clay => "ui.palette_clay",
+            Self::Lemon => "ui.palette_lemon",
+            Self::Lagoon => "ui.palette_lagoon",
             Self::Mist => "ui.palette_mist",
             Self::Sand => "ui.palette_sand",
             Self::Moss => "ui.palette_moss",
@@ -64,6 +80,86 @@ impl LauncherPreset {
     fn colours(self, dark: bool) -> Option<Colours> {
         Some(match (self, dark) {
             (Self::Theme, _) => return None,
+            (Self::Garnet, false) => Colours {
+                surface: 0xffeeef,
+                paper: 0xfff8f9,
+                text: 0x3d2124,
+                muted: 0x6b494d,
+                selected: 0xfed3d7,
+                accent: 0xa42444,
+                border: 0xa06b71,
+                divider: 0xe4b9bd,
+            },
+            (Self::Garnet, true) => Colours {
+                surface: 0x291719,
+                paper: 0x321f21,
+                text: 0xfeebed,
+                muted: 0xd7aeb2,
+                selected: 0x632b34,
+                accent: 0xfeabb4,
+                border: 0xad757b,
+                divider: 0x845359,
+            },
+            (Self::Clay, false) => Colours {
+                surface: 0xffefe7,
+                paper: 0xfff9f6,
+                text: 0x3b2317,
+                muted: 0x694c3d,
+                selected: 0xfed6c2,
+                accent: 0x93420a,
+                border: 0x9e6f58,
+                divider: 0xe1bdab,
+            },
+            (Self::Clay, true) => Colours {
+                surface: 0x281911,
+                paper: 0x312118,
+                text: 0xffece3,
+                muted: 0xd5b2a0,
+                selected: 0x632f10,
+                accent: 0xffb088,
+                border: 0xab7a61,
+                divider: 0x825842,
+            },
+            (Self::Lemon, false) => Colours {
+                surface: 0xf7f4dd,
+                paper: 0xfcfaf1,
+                text: 0x2f2b10,
+                muted: 0x595436,
+                selected: 0xece19e,
+                accent: 0x6a5e04,
+                border: 0x857d4c,
+                divider: 0xcdc7a3,
+            },
+            (Self::Lemon, true) => Colours {
+                surface: 0x201d0b,
+                paper: 0x292614,
+                text: 0xf4f1df,
+                muted: 0xc1bc99,
+                selected: 0x494002,
+                accent: 0xdac751,
+                border: 0x918855,
+                divider: 0x6c6436,
+            },
+            (Self::Lagoon, false) => Colours {
+                surface: 0xe4f7f6,
+                paper: 0xf1fdfc,
+                text: 0x093130,
+                muted: 0x335c5b,
+                selected: 0xadeeeb,
+                accent: 0x086b69,
+                border: 0x458987,
+                divider: 0xa1d0ce,
+            },
+            (Self::Lagoon, true) => Colours {
+                surface: 0x0b2120,
+                paper: 0x122a29,
+                text: 0xdff6f5,
+                muted: 0x97c5c3,
+                selected: 0x014a49,
+                accent: 0x43dfdc,
+                border: 0x4e9492,
+                divider: 0x2e6f6e,
+            },
             (Self::Mist, false) => Colours {
                 surface: 0xf0f5fa,
                 paper: 0xf7fafd,
@@ -215,8 +311,13 @@ mod tests {
         0.2126 * linear(16) + 0.7152 * linear(8) + 0.0722 * linear(0)
     }
 
+    fn contrast(a: u32, b: u32) -> f64 {
+        let (a, b) = (luminance(a), luminance(b));
+        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    }
+
     #[test]
-    fn launcher_presets_keep_label_contrast_in_both_themes() {
+    fn launcher_presets_keep_text_focus_and_edge_contrast_in_both_themes() {
         for preset in LAUNCHER_PRESETS
             .into_iter()
             .filter(|preset| *preset != LauncherPreset::Theme)
@@ -225,9 +326,15 @@ mod tests {
                 let colours = preset.colours(dark).unwrap();
                 for fill in [colours.surface, colours.paper, colours.selected] {
                     for ink in [colours.text, colours.muted, colours.accent] {
-                        let (a, b) = (luminance(fill), luminance(ink));
-                        assert!((a.max(b) + 0.05) / (a.min(b) + 0.05) >= 4.5);
+                        assert!(contrast(fill, ink) >= 4.5, "{} {dark}", preset.value());
                     }
+                }
+                for fill in [colours.surface, colours.paper] {
+                    assert!(
+                        contrast(fill, colours.border) >= 3.0,
+                        "{} {dark}",
+                        preset.value()
+                    );
                 }
             }
         }

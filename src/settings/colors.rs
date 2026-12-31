@@ -135,6 +135,9 @@ pub(super) fn open_menu(hwnd: HWND, id: usize, key: Option<&str>) {
     } else {
         let selected = LauncherPreset::read(&prefs);
         for (index, preset) in LAUNCHER_PRESETS.into_iter().enumerate() {
+            if matches!(preset, LauncherPreset::Garnet | LauncherPreset::Sand) {
+                style.separator(menu);
+            }
             style.palette(
                 index + 1,
                 preset.label(),
