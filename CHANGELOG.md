@@ -6,10 +6,12 @@
 
 ## [未发布 / Unreleased]
 
+## [1.0.9] - 2026-12-31
+
 ### 新增 / Added
 
-- 「字体与颜色」提供七种彩虹色系，以及暖砂和炭灰，共九套启动面板配色。每套都有浅色和深色版本，支持即时预览。文字和分隔线可分别随配色或自定义，高级颜色在预览下方展开。\
-  Fonts and Colors offers nine launcher palettes with live preview. Seven spectrum hues join Warm Sand and Graphite, each with light and dark variants. Text and dividers can follow the palette or use custom colors. Advanced colors expand below the preview.
+- 「字体与颜色」提供九套启动面板配色，覆盖红、橙、黄、绿、青、蓝、紫七个色系，以及暖砂和炭灰。每套都有浅色和深色版本，支持即时预览。文字和分隔线可分别随配色或自定义，高级颜色在预览下方展开。\
+  Fonts and Colors offers nine launcher palettes with live preview. The seven spectrum colors come alongside Warm Sand and Graphite. Each has light and dark variants. Text and dividers can follow the palette or use custom colors. Advanced colors expand below the preview.
 
 - 呼出音新增瓷响、亮滴、轻扣和玻璃响。程序随附 `sounds` 文件夹，也可选择自己的音效文件夹。菜单列出实际存在的 WAV，可试听当前音效。没有可播放的文件时保持静音。\
   The `sounds` folder includes Ceramic Tap, Clear Drop, Soft Knock, and Glass Ping. Choose a different folder if desired. The menu lists its WAV files and can preview the selection. The launcher stays silent when the selected sound is unavailable.
