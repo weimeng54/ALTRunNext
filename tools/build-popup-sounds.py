@@ -12,6 +12,9 @@ import wave
 RATE = 44_100
 OUT = Path(__file__).resolve().parent.parent / "assets" / "popup-sounds"
 LEVEL_WINDOW = round(.120 * RATE)
+TARGET_RMS = .09
+PEAK_LIMIT = .64
+DECAY_SCALE = 1.6
 # Give Windows audio processing time to drain the transient before the stream closes.
 SILENT_TAIL_FRAMES = round(.100 * RATE)
 
@@ -19,7 +22,7 @@ SILENT_TAIL_FRAMES = round(.100 * RATE)
 def contour(t, attack, decay, duration):
     opening = sin(pi / 2 * min(1, t / attack)) ** 2
     closing = sin(pi / 2 * min(1, (duration - t) / .008)) ** 2
-    return opening * exp(-t / decay) * closing
+    return opening * exp(-t / (DECAY_SCALE * decay)) * closing
 
 
 def tone(t, frequency):
@@ -68,7 +71,7 @@ def synthesize(generator, milliseconds):
         previous_noise += .08 * (band_state - previous_noise)
         signal.append(generator(i / RATE, duration, high_band))
     loudness = sqrt(sum(v * v for v in signal) / LEVEL_WINDOW)
-    gain = min(.051 / loudness, .44 / max(abs(v) for v in signal))
+    gain = min(TARGET_RMS / loudness, PEAK_LIMIT / max(abs(v) for v in signal))
     return array("h", (round(32767 * gain * v) for v in signal))
 
 
@@ -80,10 +83,10 @@ def save(name, frames):
 
 def main():
     samples = [
-        ("ceramic", 65, ceramic),
-        ("clear-ping", 76, ping),
-        ("snap", 53, snap),
-        ("glass", 92, glass),
+        ("ceramic", 98, ceramic),
+        ("clear-ping", 110, ping),
+        ("snap", 88, snap),
+        ("glass", 128, glass),
     ]
     OUT.mkdir(parents=True, exist_ok=True)
     for name, duration, generator in samples:
